@@ -5,7 +5,7 @@
 **Versión de la aplicación:** 1.0 (`debug`)
 
 **Paquete Android:** `com.sebatrejo.resem`
-**Fecha de compilación referencial:** 25 de noviembre de 2026
+**Fecha de actualización de la ficha:** 2 de diciembre de 2026
 
 > Esta ficha complementa la información inicial del proyecto y describe las mejoras incorporadas en la versión Android actual. La ficha `PROYECTO_ESTADO.md` del directorio de documentación corresponde a una etapa anterior del desarrollo.
 
@@ -22,10 +22,12 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 | Navegación y estado | Navigation Compose y patrón MVVM |
 | Persistencia en línea | Cloud Firestore |
 | Autenticación | Firebase Authentication; perfiles con roles de alumno y administración |
-| API externa | Open-Meteo para condiciones meteorológicas actuales; cliente Retrofit/Gson |
+| API externa | Open-Meteo para condiciones meteorológicas actuales; cliente Retrofit/OkHttp/Gson |
+| Microservicio propio de demostración | Spring Boot con CRUD REST y persistencia H2 local; datos separados de Firestore |
+| Cliente Android para el microservicio | Retrofit/OkHttp configurable, preparado pero no conectado a las pantallas de reservas |
 | Identificador de aplicación | `com.sebatrejo.resem` |
 | Compatibilidad declarada | `minSdk 24`; `targetSdk 37` |
-| Distribución entregada | APK de depuración, no firmado para publicación comercial |
+| Distribución disponible | APK `debug` para pruebas; no equivale a un APK `release` firmado para publicación |
 
 ## 3. Mejoras incorporadas
 
@@ -63,6 +65,14 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 - Desde una reserva aprobada se puede abrir el editor de eventos/calendario disponible en el teléfono con los datos del bloque.
 - El usuario revisa y confirma el evento en esa aplicación. La función no crea eventos en segundo plano ni implementa sincronización OAuth directa con una cuenta de Google.
 
+### 3.6 Microservicio REST de demostración
+
+- Se incorporó el módulo `backend` con Spring Boot, persistencia H2 en archivo local y operaciones REST para consultar, crear, cambiar estado y eliminar reservas.
+- El backend incluye `GET /api/v1/health` y operaciones CRUD bajo `/api/v1/reservas`; los contratos y comandos de ejecución están en `backend/README.md`.
+- Existe un cliente Android Retrofit/OkHttp para esos endpoints, pero la aplicación no lo usa desde sus pantallas. Las reservas reales del flujo actual siguen en Firestore.
+- La base H2 solo existe en el computador que ejecuta el backend. El servicio local no tiene autenticación/autorización ni lógica transaccional de cupos y no está listo para datos reales ni para exposición pública.
+- Por lo anterior, el backend demuestra una API y persistencia local independientes, pero todavía no demuestra la integración móvil completa que solicita la pauta.
+
 ## 4. Flujo funcional resumido
 
 1. El alumno inicia sesión y selecciona un recinto habilitado.
@@ -84,6 +94,8 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 - `ui/screens/ReservationChatsScreen.kt`: listado de conversaciones vigentes, una por reserva.
 - `ui/screens/ChatbotScreen.kt`: asistente para dudas de disponibilidad y agendamiento.
 - `MainActivity.kt`: navegación entre las pantallas de la aplicación.
+- `backend/.../reservations/ReservaController.java`: endpoints REST del CRUD de demostración.
+- `data/reservations/ReservationsApi.kt`: contratos Retrofit y repositorio HTTP Android, actualmente no conectado a las pantallas.
 
 ## 6. Verificación realizada
 
@@ -91,50 +103,65 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 - `assembleDebug`: finalizó con `BUILD SUCCESSFUL`.
 - `git diff --check`: terminó sin errores de espacios en los archivos revisados.
 - Pruebas existentes incluyen validación de fechas/horarios de calendario y lógica de disponibilidad, sugerencias de horario y exclusión de horas pasadas.
-- Tamaño del APK generado: **16.765.636 bytes** (aproximadamente **16,0 MiB**).
+- El tamaño del APK varía según la compilación; no se consigna una cifra sin verificar el artefacto entregado.
 
 ## 7. Consideraciones y trabajo pendiente
 
 - La compilación y las pruebas unitarias no equivalen a una prueba de integración contra un proyecto Firebase en producción; esa verificación no se realizó.
 - No se encontraron reglas de seguridad de Firestore en el repositorio. Antes de usar datos reales, deben configurarse y probarse reglas que limiten reservas y conversaciones a sus participantes y permitan las acciones administrativas solo al rol autorizado. La comprobación de acceso en la interfaz no sustituye las reglas del servidor.
+- El backend Spring Boot/H2 es local y de demostración: no valida tokens Firebase ni roles, no comparte datos entre computadores y no reemplaza todavía la lógica de cupos de Firestore. No debe exponerse a Internet ni presentarse como el backend integrado de la app.
+- Retrofit/OkHttp se usa para la API de clima; el cliente adicional de reservas está preparado pero no consume el CRUD desde la interfaz.
 - Los recintos de ejemplo y sus capacidades no reemplazan la configuración real de documentos en Firestore.
 - El APK entregado es de depuración para pruebas/instalación manual. Para publicación se requiere una compilación `release`, firma de distribución y validación adicional.
+- Las pruebas unitarias existentes pasan, pero no se ha medido ni demostrado el 80 % de cobertura exigido en la pauta.
 - La integración de calendario entrega un borrador al calendario del dispositivo; no se presenta como sincronización automática ni conexión directa con Google Calendar.
 
 ## 8. Texto breve para incorporar al informe
 
-Se mejoró la aplicación Android de Gestión de Reservas Escuela Militar, desarrollada con Kotlin y Jetpack Compose, incorporando una interfaz deportiva y 14 recintos de ejemplo con estados y capacidades. El flujo de reserva utiliza bloques de una hora con inicios cada 30 minutos y controla la ocupación de cupos considerando horarios superpuestos. La creación, cancelación y liberación de cupos se realizan mediante transacciones de Cloud Firestore. También se agregó una bandeja de mensajería asociada a cada solicitud, un asistente local que orienta sobre disponibilidad y horarios, y una acción para preparar un evento en el calendario del dispositivo. La compilación de depuración y las pruebas unitarias finalizaron correctamente. La validación en Firebase en vivo y la configuración de reglas de seguridad quedan pendientes antes de utilizar información real.
+ReSEM es una aplicación Android de gestión de reservas deportivas desarrollada con Kotlin y Jetpack Compose. El flujo vigente autentica usuarios con Firebase Authentication y utiliza Cloud Firestore para consultar recintos, registrar solicitudes, administrar estados y controlar cupos mediante transacciones, considerando horarios superpuestos. La aplicación incorpora navegación diferenciada para alumno y administración, mensajería asociada a solicitudes vigentes, un asistente local basado en reglas, calendario de disponibilidad y una sección meteorológica que consume Open-Meteo mediante Retrofit. Como avance adicional se implementó un microservicio de demostración en Spring Boot con CRUD REST y persistencia H2 local, junto con un cliente Android Retrofit/OkHttp configurable. Este backend permanece separado de las reservas de Firestore: las pantallas todavía no lo consumen, H2 no se comparte entre computadores y el servicio no cuenta con autenticación ni autorización para datos reales. Las pruebas unitarias y compilaciones reportadas finalizan correctamente, pero aún debe medirse la cobertura exigida del 80 %, validar la app con Firebase y sus reglas de seguridad, integrar de forma segura el backend si se usará para cumplir la pauta y generar un APK `release` firmado. Tampoco se debe presentar la API de demostración como integración completa ni subir credenciales o llaves privadas al repositorio.
 
 ## 9. Esquema sugerido para diapositivas
 
-1. **Necesidad y objetivo:** claridad de disponibilidad, control de cupos y comunicación entre alumno y administración.
-2. **Experiencia de usuario:** interfaz deportiva, recintos con estados y consulta de disponibilidad.
-3. **Reserva por cupos:** bloques de 60 minutos, inicios cada 30 minutos, concurrencia, cancelación y liberación.
-4. **Funciones de apoyo:** bandeja por solicitud, asistente de horarios y borrador de evento para calendario.
-5. **Tecnología y validación:** Kotlin, Compose, Firebase, pruebas/build completados y pendientes de seguridad/integración.
+1. **Contexto y objetivo:** problema de coordinación de recintos deportivos y alcance de ReSEM.
+2. **Aplicación y flujos:** inicio de sesión/roles, selección de recinto, calendario, solicitud, seguimiento y administración.
+3. **Arquitectura real:** Kotlin/Compose y MVVM; Firebase Auth/Firestore para el flujo activo; Open-Meteo mediante Retrofit para clima.
+4. **Disponibilidad e integridad:** cupos, solapamiento horario, estados activos y transacciones de Firestore; aclarar que reglas de seguridad deben configurarse y verificarse.
+5. **Funciones complementarias:** mensajes por solicitud, asistente basado en reglas, tema claro/oscuro y preparación de evento de calendario.
+6. **Backend de demostración:** Spring Boot + endpoints CRUD + H2 local. Incluir una advertencia visible: todavía no está conectado a las pantallas y no comparte datos con Firestore.
+7. **Pruebas y estado frente a la pauta:** pruebas existentes y compilación; cobertura del 80 %, Firebase real/reglas, APK `release` firmado y evidencia Trello/GitHub aún por completar o acreditar.
+8. **Cierre y próximos pasos:** priorizar ejecución estable, integración backend segura con fuente oficial definida, cobertura medible y empaquetado firmado.
 
-## 10. Entrega del APK
+No afirmar en las diapositivas que la aplicación móvil realiza CRUD de reservas contra Spring Boot; actualmente el cliente Retrofit adicional no está conectado a la UI.
 
-El APK de depuración actualizado se entrega en el Escritorio como:
+## 10. APK disponible y estado de firma
 
-`C:\Users\Seba Trejo\Desktop\app2-debug.apk`
+En la carpeta raíz del proyecto hay una copia de `app-debug.apk`. El artefacto de compilación de depuración se genera en:
 
-La copia de compilación utilizada se encuentra en:
+`app\build\outputs\apk\debug\app-debug.apk`
 
-`C:\Users\Seba Trejo\Documents\Duoc\semestre_4\app_moviles\app2\app\build\outputs\apk\debug\app-debug.apk`
+Este archivo es una compilación `debug` para pruebas; no acredita el requisito de APK `release` firmado con una llave de distribución. La llave `.jks` y sus contraseñas deben mantenerse fuera del repositorio y entregarse solo mediante el mecanismo autorizado por el curso.
+
+Comandos de compilación en Windows:
+
+```powershell
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat assembleDebug
+```
 
 ## 11. Bitácora de avances frente a Parcial 4 y 5
 
 Esta sección registra el estado comprobado en cada avance. Se actualizará junto con la ficha cada vez que se incorpore una mejora, indicando qué se hizo, cómo se verificó y qué conceptos conviene poder explicar en la defensa.
 
-### Avance 1 — Línea base y preparación de pruebas (2 de diciembre de 2026)
+### Avance 1 — Línea base y preparación de pruebas (registro previo al backend de demostración)
+
+Este registro conserva el estado de una etapa anterior; sus pendientes sobre Spring Boot fueron superados parcialmente por el Avance 7 y no describen por sí solos el estado vigente.
 
 - **Revisión de la pauta:** Parcial 4 solicita app funcional, microservicio propio Spring Boot con base de datos activa y endpoints, consumo desde Android con Retrofit, una API externa, pruebas con cobertura mínima del 80 %, APK firmado y evidencia de GitHub/Trello. Parcial 5 es una defensa individual de 15 minutos que incluye explicar la arquitectura, ejecutar una prueba y hacer una modificación funcional en vivo.
 - **Documentación:** se añadió `README.md` con el estado comprobado y una matriz de requisitos; `PROYECTO_ESTADO.md` quedó identificado como documento histórico porque sus pendientes no describían la app actual.
 - **Pruebas:** se agregaron 12 casos de borde para lógica de horarios, cupos, solapamientos, sugerencias de disponibilidad y fechas. La tarea `testDebugUnitTest` finalizó correctamente; este resultado no demuestra por sí solo el 80 % de cobertura.
-- **Arquitectura actual verificada:** Firebase Authentication gestiona el acceso y Cloud Firestore conserva las reservas. `ReservationRepository.kt` ejecuta operaciones transaccionales en Firestore; todavía no hay módulo Spring Boot ni cliente Retrofit en el proyecto.
+- **Arquitectura verificada en ese momento:** Firebase Authentication gestiona el acceso y Cloud Firestore conserva las reservas. `ReservationRepository.kt` ejecuta operaciones transaccionales en Firestore; en ese corte histórico todavía no había módulo Spring Boot ni cliente Retrofit en el proyecto.
 - **Decisión confirmada:** se mantiene Firebase Authentication para inicio de sesión. Las pautas revisadas exigen una base de datos activa para el microservicio, pero no nombran SQLite como tecnología obligatoria; por eso SQLite es una alternativa de implementación, no una condición de la rúbrica.
-- **Pendiente siguiente:** definir e implementar el primer flujo vertical del microservicio (modelo, persistencia, endpoints, consumo Android y prueba), asignando una única fuente oficial a cada dato para no crear reservas divergentes en Firebase y en el backend.
+- **Pendiente en ese momento:** definir e implementar el primer flujo vertical del microservicio (modelo, persistencia, endpoints, consumo Android y prueba), asignando una única fuente oficial a cada dato para no crear reservas divergentes en Firebase y en el backend. El Avance 7 registra la creación posterior del backend de demostración; la integración móvil sigue pendiente.
 
 ### Conceptos que debo poder explicar
 
@@ -147,23 +174,43 @@ Esta sección registra el estado comprobado en cada avance. Se actualizará junt
 | API externa | Servicio de un tercero, independiente del microservicio propio; por ejemplo, clima para planificar el uso de recintos. Debe consumirse y mostrarse sin reemplazar el CRUD de reservas. |
 | Firebase Authentication y Firestore | Authentication comprueba la identidad de la persona; Firestore almacena documentos. Son servicios distintos: mantener el inicio de sesión no obliga a que las reservas sigan guardándose en Firestore. |
 | Fuente oficial de datos | Lugar que manda sobre un tipo de dato. Si dos sistemas aceptan cambios sobre la misma reserva sin sincronización, pueden mostrar estados distintos; se debe definir quién escribe y quién consulta cada dato. |
-| MVVM y Repository | MVVM separa interfaz, estado/lógica de presentación y datos. Un repositorio concentra el acceso a una fuente de datos; cuando se integre el backend, deberá mediar entre ViewModel y Retrofit para aislar la UI de HTTP. |
+| MVVM y Repository | MVVM separa interfaz, estado/lógica de presentación y datos. El cliente Retrofit y su repositorio para reservas existen, pero todavía no median el flujo de pantallas; la UI de reservas continúa usando Firestore. |
 | Transacción | Grupo de operaciones que se confirma completo o no se confirma. La app la usa hoy en Firestore para proteger cupos ante solicitudes simultáneas; la nueva persistencia debe preservar reglas equivalentes. |
 | Prueba unitaria y cobertura | La prueba comprueba un comportamiento acotado con entradas y resultado esperado; cobertura mide cuánto código ejecutaron las pruebas, no si todos los resultados son correctos. El 80 % debe medirse y reportarse, no inferirse de que las pruebas pasen. |
 | APK firmado y llave | El APK es el instalador Android; una firma permite verificar quién lo generó y que no fue alterado. La llave privada (`.jks`) se protege y no se publica como secreto en GitHub. |
 | `localhost` en emulador | Dentro del emulador, `localhost` apunta al propio emulador, no automáticamente al PC que ejecuta Spring Boot. Para una demo local se configura una dirección accesible desde el emulador o dispositivo. |
 
-### Estado resumido de requisitos
+### Estado resumido de requisitos (actualizado al 2 de diciembre de 2026)
 
 | Requisito | Estado al 2 de diciembre de 2026 |
 | --- | --- |
-| App Android y flujo actual de reservas | Implementados sobre Kotlin, Jetpack Compose, Firebase Authentication y Firestore; el código requiere validación funcional en emulador/dispositivo para la defensa. |
-| Microservicio propio Spring Boot y base de datos | Pendiente. No existe aún un módulo de backend en el repositorio. SQLite no es obligatorio según las pautas Parcial 4 y 5 revisadas. |
-| CRUD desde Android mediante Retrofit | Pendiente. La UI actual accede a Firestore, no a endpoints propios. |
-| API externa integrada visualmente | Implementada en el avance 2 con Open-Meteo y Retrofit; endpoint y pruebas JVM verificados. Falta validar la pantalla en el emulador/dispositivo. |
-| Pruebas y cobertura mínima del 80 % | Hay pruebas JVM y la suite `testDebugUnitTest` pasa; medir y demostrar el porcentaje requerido está pendiente. |
-| APK release firmado | Pendiente. El APK documentado actualmente es de depuración. |
-| Evidencia de GitHub, colaboración y Trello | Pendiente de reunir y comprobar; no se puede acreditar solo con una revisión del código local. |
+| App Android y flujo actual de reservas | Implementados sobre Kotlin, Jetpack Compose, Firebase Authentication y Firestore; falta demostrar ejecución estable en el entorno de evaluación. |
+| Microservicio propio Spring Boot y base de datos | Parcial: CRUD REST implementado con H2 local; falta endurecer seguridad/lógica, probarlo en el contexto de entrega y desplegar una base compartida si corresponde. |
+| CRUD desde Android mediante Retrofit | Pendiente de integración funcional: existen API/repository Retrofit configurables, pero las pantallas de reservas continúan usando Firestore. |
+| API externa integrada visualmente | Implementada con Open-Meteo y Retrofit; falta validar visualmente la pantalla y conectividad desde un emulador/dispositivo. |
+| Pruebas y cobertura mínima del 80 % | Hay pruebas JVM y se reporta `testDebugUnitTest` exitoso; no se ha medido ni acreditado el umbral de cobertura. |
+| APK `release` firmado | Pendiente; existe APK `debug`. La llave de distribución no debe publicarse en GitHub. |
+| GitHub, commits por integrante y planificación Trello | Debe reunirse evidencia verificable de trabajo colaborativo, planificación y contribuciones por integrante. |
+| Firebase y seguridad de datos | Falta validación contra el proyecto real y reglas Firestore desplegadas; la UI no reemplaza controles del servidor. |
+
+### Relación con las pautas de evaluación
+
+| Evaluación / criterio | Peso indicado en la pauta | Estado del proyecto y evidencia necesaria |
+| --- | ---: | --- |
+| Parcial 4 — app, pantallas y flujos funcionales | 15 % | Implementada según el alcance actual; demostrarla sin fallos en emulador/dispositivo. |
+| Parcial 4 — microservicios Spring Boot, base de datos y endpoints | 15 % | Backend CRUD/H2 local presente; no tiene autenticación ni reglas completas de negocio. Acreditar endpoints y persistencia, y explicar límites. |
+| Parcial 4 — integración móvil CRUD con el microservicio | 15 % | Pendiente: el cliente Retrofit no está conectado a las pantallas; no se debe marcar como cumplido. |
+| Parcial 4 — API externa Retrofit integrada en la UI | 15 % | Open-Meteo/clima implementado; falta prueba visual en dispositivo/emulador. |
+| Parcial 4 — pruebas unitarias con al menos 80 % de cobertura | 15 % | Pruebas existentes, pero porcentaje sin medir; ejecutar herramienta de cobertura y conservar el reporte. |
+| Parcial 4 — APK firmado | 10 % | Pendiente: el APK disponible es `debug`; falta generar y verificar un `release` firmado. Mantener la llave privada y contraseñas protegidas y coordinar su entrega por el medio autorizado. |
+| Parcial 4 — GitHub, Trello y trabajo colaborativo | 15 % | Deben verificarse repositorio accesible al docente, planificación, evidencia de colaboración y commits por integrante; la evidencia externa debe aportarla el equipo. |
+| Parcial 5 — demostrar app y microservicios | 12 % | Preparar ejecución de app y servicio; riesgo importante porque reservas de UI y CRUD H2 son sistemas separados. |
+| Parcial 5 — explicar arquitectura, entidades, endpoints y persistencia | 12 % | Se puede explicar el backend existente y sus límites; no atribuirle persistencia Firestore ni integración con la UI. |
+| Parcial 5 — modificación funcional en vivo que afecte app/backend/base de datos | 40 % | Requiere preparar y practicar un cambio comprobable de extremo a extremo; el CRUD aislado o editar solo un registro no acredita integración móvil completa. |
+| Parcial 5 — demostrar y explicar pruebas | 20 % | Ejecutar pruebas en vivo, explicar lógica, casos y dobles de prueba si los hubiera; presentar reporte de cobertura si está disponible. |
+| Parcial 5 — firma/colaboración y planificación | 16 % | Mostrar APK y proceso de firma sin exponer secretos, GitHub/commits y Trello; reunir evidencia individual. |
+
+Los porcentajes anteriores corresponden a los pesos identificados en los PDF revisados; no son una calificación ni una estimación de nota. La defensa de Parcial 5 es individual, dura hasta 15 minutos y no permite usar IA ni recursos de apoyo durante la evaluación.
 
 ### Avance 2 — Sección de clima con API externa (2 de diciembre de 2026)
 
@@ -172,7 +219,7 @@ Esta sección registra el estado comprobado en cada avance. Se actualizará junt
 - **Experiencia y tolerancia a fallos:** la pantalla representa carga, error y datos recibidos; permite reintentar cuando no hay conexión o la API no responde. La navegación mantiene el botón de regreso.
 - **Pruebas añadidas:** validación de conversión DTO→modelo, rechazo de respuestas sin temperatura y traducción de códigos meteorológicos. `testDebugUnitTest` finalizó correctamente; `assembleDebug` generó el APK y la consulta directa al endpoint devolvió los campos y unidades esperados.
 - **Validación aún pendiente:** abrir esta pantalla dentro de un emulador/dispositivo con internet y comprobar la experiencia visual y el reintento sin conexión; la consulta HTTPS directa no reemplaza esa prueba de integración Android.
-- **Alcance:** esta función acredita consumo visible de una API externa mediante Retrofit; no implementa ni reemplaza el CRUD propio de reservas. Firestore sigue siendo la fuente de las reservas mientras no exista el backend Spring Boot.
+- **Alcance:** esta función acredita consumo visible de una API externa mediante Retrofit; no implementa ni reemplaza el CRUD propio de reservas. El flujo principal de reservas continúa en Firestore; el backend Spring Boot se incorporó después como demostración separada y aún desconectada de la UI.
 
 #### Conceptos para la defensa
 
@@ -255,3 +302,23 @@ Esta sección registra el estado comprobado en cada avance. Se actualizará junt
 | Consulta por lotes (`whereIn`) | Firestore puede buscar las fechas de un mes en grupos de hasta 30 valores; esto evita lanzar una consulta individual por cada día del calendario. |
 | Consulta informativa y transacción | El calendario ayuda a elegir, pero la transacción de creación vuelve a validar el cupo en Firestore; así se protege el límite si otra persona reserva al mismo tiempo. |
 | Estado de carga y error | Mientras los datos no llegan no se marca ningún día como libre; ante un fallo se ofrece reintento en lugar de presentar disponibilidad falsa. |
+
+### Avance 7 — Backend REST de demostración y preparación de evidencia (2 de diciembre de 2026)
+
+- **Backend disponible:** el proyecto incluye `:backend`, un servicio Spring Boot con H2 local y endpoints de salud y CRUD de reservas (`GET`, `POST`, `PUT` y `DELETE`) bajo `/api/v1`.
+- **Cliente Android:** `ReservationsApi.kt` define Retrofit/OkHttp y operaciones que corresponden al contrato del servicio. Su URL se configura para pruebas; por defecto no se crea una conexión.
+- **Separación de datos:** la app todavía usa Firestore desde las pantallas. El backend usa su propia H2 local; editar registros en la API no actualiza la UI de alumno ni administración.
+- **Seguridad y alcance:** el backend no verifica tokens Firebase, roles ni cupos, y no está desplegado en un servicio compartido. Se debe mantener local y con datos ficticios; no abrir puertos de Windows ni exponerlo públicamente como solución a la conectividad.
+- **Estado de validación reportado:** el README registra pruebas de backend y compilación Android exitosas en avances previos. Antes de la evaluación, volver a ejecutar las pruebas desde el entorno final y ensayar el flujo en un dispositivo/emulador.
+- **Alineación académica:** la existencia de endpoints no demuestra por sí sola el criterio de integración del Parcial 4 ni la modificación app–microservicio–base de datos del Parcial 5. Esa integración segura y demostrable sigue siendo la brecha prioritaria.
+
+#### Guion de defensa individual (15 minutos)
+
+1. **Arranque y app (2 min):** abrir la app y demostrar login/navegación y un flujo real; llevar Firebase configurado y probado en el equipo de evaluación.
+2. **Arquitectura (2 min):** explicar MVVM, el rol de Firestore en reservas y diferenciarlo del backend Spring Boot/H2.
+3. **Backend y API externa (3 min):** mostrar endpoints CRUD/health y persistencia local; demostrar clima/Open-Meteo y explicar Retrofit/OkHttp. Decir explícitamente que la UI todavía no consume el CRUD.
+4. **Pruebas (2 min):** ejecutar pruebas, explicar un caso de lógica y revisar el reporte de cobertura si ya se midió.
+5. **Firma y colaboración (1 min):** mostrar APK firmado y GitHub/Trello sin revelar contraseñas ni la llave privada.
+6. **Cambio en vivo (5 min):** practicar previamente una modificación que sea observable y consistente en las capas requeridas por la pauta. En el estado actual no se debe prometer que el backend de demostración ya cumple ese recorrido desde la app.
+
+La pauta indica que no se permite usar IA ni recursos de apoyo durante la defensa. Este guion es para practicar antes de la evaluación, no para utilizarlo durante ella.
