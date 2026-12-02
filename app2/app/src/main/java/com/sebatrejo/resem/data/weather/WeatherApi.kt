@@ -1,5 +1,6 @@
 package com.sebatrejo.resem.data.weather
 
+import com.sebatrejo.resem.data.network.ApiHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
@@ -20,6 +21,7 @@ interface WeatherApi {
 object WeatherApiFactory {
     fun create(): WeatherApi = Retrofit.Builder()
         .baseUrl("https://api.open-meteo.com/")
+        .client(ApiHttpClient.client)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
         .create(WeatherApi::class.java)

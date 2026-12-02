@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "resem"
 include(":app")
+include(":backend")
  

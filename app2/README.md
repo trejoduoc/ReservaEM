@@ -22,11 +22,12 @@ Los recintos de ejemplo no sustituyen los documentos reales que deben existir en
 - Kotlin, Jetpack Compose y Material 3.
 - Navigation Compose para los flujos de alumno y administración.
 - Organización Android con pantallas, modelos, lógica de reservas y `AuthViewModel`.
-- Firebase Authentication para el acceso y Cloud Firestore para los datos.
-- Retrofit y Gson para consultar la API externa Open-Meteo; la pantalla muestra estados de carga/error y permite reintentar.
+- Firebase Authentication para el acceso y Cloud Firestore para los datos actuales.
+- Retrofit, OkHttp y Gson para Open-Meteo; también se agregó un cliente optativo para el contrato REST de reservas.
+- Módulo Spring Boot con CRUD REST de demostración y persistencia local H2.
 - Pruebas JVM con JUnit para lógica de reservas, preparación de eventos y conversión/códigos de clima.
 
-La persistencia actual usa Firebase. **El repositorio todavía no contiene un microservicio Spring Boot ni una integración Retrofit con un backend propio.** La consulta meteorológica externa no reemplaza el CRUD de reservas requerido por la pauta.
+Las pantallas principales de reservas siguen usando Firebase/Firestore. El cliente Retrofit y el microservicio Spring Boot de demostración están preparados, pero todavía no están conectados a esas pantallas ni desplegados en un servidor compartido; no se deben mezclar ambos almacenamientos.
 
 ## Guía para integrantes del equipo
 
@@ -68,15 +69,28 @@ La aplicación consulta y modifica datos de Firestore. Entre las colecciones uti
 
 La limpieza de mensajes expirados ocurre al consultar la pantalla de Mensajes y depende de las reglas/permisos de Firestore. No se ejecuta en segundo plano si nadie abre la app; para garantizarla se necesita una Cloud Function programada. Las reglas de Firestore también deben aplicar en el servidor las restricciones de participantes y roles.
 
-No hay endpoints REST propios ni CRUD de reservas mediante Retrofit en el estado actual. La app consulta condiciones meteorológicas a `https://api.open-meteo.com/`; esa API externa es independiente de la persistencia de reservas.
+El módulo backend ya expone endpoints REST de demostración y Android tiene un cliente Retrofit configurable, aunque las pantallas aún no los consumen. La app también consulta condiciones meteorológicas a `https://api.open-meteo.com/`; esa API externa es independiente de la persistencia de reservas.
+
+## Prueba manual del backend REST
+
+El módulo `backend` contiene un CRUD de ejemplo (`GET`, `POST`, `PUT` y `DELETE`) con H2 en archivo local. Para probarlo en Windows, ejecuta desde la raíz:
+
+```powershell
+.\gradlew.bat -p backend test
+.\gradlew.bat -p backend bootRun
+```
+
+El servicio escucha únicamente en `127.0.0.1:8080` y guarda su base en `backend/data/`, excluida de Git. En otra terminal, comprueba el estado con `Invoke-RestMethod http://127.0.0.1:8080/api/v1/health`. Para compilar el cliente Android apuntando al emulador Android Studio, usa `-PreservasApiBaseUrl=http://10.0.2.2:8080/`; esa dirección no funciona desde un teléfono físico ni desde otro computador.
+
+La conexión HTTP sin cifrar solo está habilitada en la variante `debug`; `release` debe usar HTTPS. El backend actual no valida identidad ni roles, no aplica todavía la lógica transaccional de cupos y almacena los datos solo en ese computador. Por eso está ligado a loopback y **no debe exponerse a Internet ni usarse con datos reales**. El firewall de Windows no se modifica ni se elude; si bloquea una conexión local, usa una excepción autorizada por el administrador o despliega el servicio en un proveedor HTTPS aprobado. Las pantallas existentes continúan usando Firestore mientras no se implemente y valide una migración integral.
 
 ## Estado frente a las pautas de Parcial 4 y 5
 
 | Requisito | Estado comprobado |
 | --- | --- |
 | Aplicación Kotlin con interfaz y flujos de reserva | Implementada; las pruebas/build deben repetirse en el entorno de entrega. |
-| Microservicios propios Spring Boot y base de datos | Pendiente; no existe módulo de backend en este repositorio. |
-| Integración móvil con CRUD del microservicio | Pendiente; la persistencia existente es Firebase/Firestore. |
+| Microservicio Spring Boot y base de datos | CRUD de demostración implementado con H2 local; aún sin autenticación, cupos transaccionales ni despliegue compartido. |
+| Integración móvil con CRUD del microservicio | Cliente Retrofit/OkHttp creado, pero aún no conectado a las pantallas; la persistencia activa sigue siendo Firestore. |
 | API externa consumida con Retrofit y visible en la app | Implementada: sección de clima actual con datos de Open-Meteo; el endpoint respondió con los campos esperados. Falta validar la pantalla en un emulador/dispositivo. |
 | Pruebas unitarias y cobertura mínima del 80% | Hay pruebas JUnit de lógica seleccionada; el porcentaje global no está medido ni demostrado. |
 | APK release firmado y llave de distribución | Pendiente; se ha generado APK debug, no release firmado. No se debe subir una llave privada al repositorio. |
@@ -85,8 +99,8 @@ No hay endpoints REST propios ni CRUD de reservas mediante Retrofit en el estado
 
 ## Próximos pasos recomendados
 
-1. Definir e implementar el microservicio Spring Boot con persistencia y endpoints CRUD acordes al flujo de reservas.
-2. Integrar esos endpoints desde Android mediante Retrofit y demostrar envío, consulta, actualización y eliminación desde la interfaz.
+1. Añadir autenticación Firebase verificada en el backend, autorización por rol y reglas transaccionales de cupos antes de exponerlo.
+2. Desplegar el servicio con HTTPS y una base compartida; luego migrar y probar el flujo completo de Android sin escritura duplicada en Firestore.
 3. Validar en un emulador/dispositivo la API externa y añadir pruebas de integración controladas si el entorno lo permite.
 4. Ampliar las pruebas de lógica/repositorios y configurar una medición reproducible de cobertura para verificar el 80% requerido.
 5. Configurar y validar un APK `release` firmado con una llave gestionada fuera del repositorio.
@@ -95,3 +109,7 @@ No hay endpoints REST propios ni CRUD de reservas mediante Retrofit en el estado
 ## Pruebas
 
 La verificación de esta actualización ejecutó `testDebugUnitTest` y `assembleDebug`, ambas finalizaron correctamente. Las pruebas unitarias no equivalen a una prueba de integración contra un proyecto Firebase en producción ni demuestran cobertura del 80%.
+
+## Integrante del equipo
+
+Rodrigo Zúñiga

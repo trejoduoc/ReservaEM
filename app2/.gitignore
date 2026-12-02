@@ -15,8 +15,12 @@
 local.properties
 app/google-services.json
 /backend/build/
+/backend/data/
 /backend/*service-account*.json
 /backend/*serviceAccount*.json
+*firebase-adminsdk*credential*.json
+*service-account*.json
+*serviceAccount*.json
 /firebase-debug.log
 /firestore-debug.log
 /auth-debug.log
