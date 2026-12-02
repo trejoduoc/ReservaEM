@@ -14,3 +14,10 @@
 .cxx
 local.properties
 app/google-services.json
+/backend/build/
+/backend/*service-account*.json
+/backend/*serviceAccount*.json
+/firebase-debug.log
+/firestore-debug.log
+/auth-debug.log
+/firebase-export-*

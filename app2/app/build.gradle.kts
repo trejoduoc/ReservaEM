@@ -4,6 +4,11 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+val reservasApiBaseUrl = providers.gradleProperty("reservaApiBaseUrl")
+    .orElse("http://10.0.2.2:8080/")
+    .get()
+    .let { if (it.endsWith("/")) it else "$it/" }
+
 android {
     namespace = "com.sebatrejo.resem"
     compileSdk {
@@ -16,6 +21,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "RESERVAS_API_BASE_URL", "\"$reservasApiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -33,6 +39,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -59,6 +66,7 @@ dependencies {
     // API meteorológica externa
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // FIREBASE - Forma Correcta y Estable

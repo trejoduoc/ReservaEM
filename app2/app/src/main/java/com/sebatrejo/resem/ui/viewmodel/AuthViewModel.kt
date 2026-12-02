@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.sebatrejo.resem.data.User
+import com.sebatrejo.resem.data.resolveUserRole
 
 class AuthViewModel : ViewModel() {
     private val auth = FirebaseAuth.getInstance()
@@ -46,7 +47,7 @@ class AuthViewModel : ViewModel() {
             .addOnCompleteListener { task ->
                 if (task.isSuccessful && task.result != null) {
                     val doc = task.result
-                    val role = doc?.getString("role") ?: "ALUMNO"
+                    val role = resolveUserRole(doc?.getString("role"), doc?.getString("rol"))
                     val nombre = doc?.getString("nombre") ?: doc?.getString("name") ?: "Usuario"
                     val correo = doc?.getString("correo") ?: doc?.getString("email") ?: auth.currentUser?.email ?: ""
 

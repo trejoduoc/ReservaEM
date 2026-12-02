@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,12 +23,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.sebatrejo.resem.data.ReservaItem
-import com.sebatrejo.resem.data.eliminarReservaYLiberarCupos
+import com.sebatrejo.resem.data.ReservationRepository
 import com.sebatrejo.resem.data.reservaPermiteChat
+import com.sebatrejo.resem.data.toApiMessage
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,41 +37,27 @@ fun MisReservasScreen(
     onBack: () -> Unit,
     onOpenInbox: (String) -> Unit
 ) {
-    val db = FirebaseFirestore.getInstance()
-    val currentUserId = authViewModel.currentUserId.ifBlank { "anonymous" }
-
     var misReservas by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var refreshVersion by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableIntStateOf(0) } // 0=Todas, 1=Pendientes, 2=Aprobadas, 3=Rechazadas
     var solicitudAEliminar by remember { mutableStateOf<ReservaItem?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val filters = listOf("Todas", "Pendientes", "Aprobadas", "Rechazadas")
 
-    LaunchedEffect(Unit) {
-        db.collection("reservas")
-            .whereEqualTo("usuarioId", currentUserId)
-            .orderBy("timestamp", Query.Direction.DESCENDING)
-            .addSnapshotListener { value, error ->
-                if (error != null) {
-                    isLoading = false
-                    return@addSnapshotListener
-                }
-
-                misReservas = value?.documents?.map { doc ->
-                    ReservaItem(
-                        id = doc.id,
-                        recintoNombre = doc.getString("recintoNombre") ?: "Desconocido",
-                        fecha = doc.getString("fecha") ?: "Sin fecha",
-                        hora = doc.getString("hora") ?: "Sin hora",
-                        estado = doc.getString("estado") ?: "PENDIENTE",
-                        usuarioNombre = doc.getString("usuarioNombre") ?: "",
-                        usuarioCorreo = doc.getString("usuarioCorreo") ?: ""
-                    )
-                } ?: emptyList()
-                isLoading = false
-            }
+    LaunchedEffect(refreshVersion) {
+        isLoading = true
+        try {
+            misReservas = ReservationRepository.getReservas().map { it.toItem() }
+            actionMessage = null
+        } catch (error: Exception) {
+            actionMessage = "Error al cargar reservas: ${error.toApiMessage()}"
+        } finally {
+            isLoading = false
+        }
     }
 
     // selectedFilter: 0=Todas, 1=Pendientes, 2=Aprobadas, 3=Rechazadas
@@ -98,11 +85,20 @@ fun MisReservasScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             actionMessage?.let { message ->
-                Text(
-                    message,
-                    color = if (message.startsWith("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        message,
+                        color = if (message.startsWith("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (message.startsWith("Error")) {
+                        TextButton(onClick = { refreshVersion++ }) { Text("Reintentar") }
+                    }
+                }
             }
             // Filtros
             if (!isLoading && misReservas.isNotEmpty()) {
@@ -205,13 +201,16 @@ fun MisReservasScreen(
                 Button(onClick = {
                     isDeleting = true
                     actionMessage = null
-                    eliminarReservaYLiberarCupos(db, reserva.id, currentUserId) { error ->
-                        isDeleting = false
-                        if (error == null) {
+                    scope.launch {
+                        try {
+                            ReservationRepository.eliminarReserva(reserva.id)
+                            misReservas = misReservas.filterNot { it.id == reserva.id }
                             actionMessage = "Solicitud eliminada y cupos liberados."
                             solicitudAEliminar = null
-                        } else {
-                            actionMessage = "Error al eliminar: $error"
+                        } catch (error: Exception) {
+                            actionMessage = "Error al eliminar: ${error.toApiMessage()}"
+                        } finally {
+                            isDeleting = false
                         }
                     }
                 }, enabled = !isDeleting) {

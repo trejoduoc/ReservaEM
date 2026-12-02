@@ -8,7 +8,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sebatrejo.resem.data.Recinto
+import com.sebatrejo.resem.data.ReservationRepository
+import com.sebatrejo.resem.data.toApiMessage
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,8 +38,23 @@ fun AlumnoHomeScreen(
     themeMode: String,
     onThemeModeSelected: (String) -> Unit
 ) {
-    val recintos = com.sebatrejo.resem.data.RECINTOS_EJEMPLO
+    var recintos by remember { mutableStateOf<List<Recinto>>(emptyList()) }
+    var isLoadingRecintos by remember { mutableStateOf(true) }
+    var recintosError by remember { mutableStateOf<String?>(null) }
+    var refreshVersion by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
+
+    LaunchedEffect(refreshVersion) {
+        isLoadingRecintos = true
+        recintosError = null
+        try {
+            recintos = ReservationRepository.getRecintos()
+        } catch (error: Exception) {
+            recintosError = error.toApiMessage()
+        } finally {
+            isLoadingRecintos = false
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -90,7 +109,7 @@ fun AlumnoHomeScreen(
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "14 recintos · estados y cupos por bloque",
+                                text = "${recintos.size} recintos · estados y cupos por bloque",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 style = MaterialTheme.typography.labelLarge
@@ -114,6 +133,24 @@ fun AlumnoHomeScreen(
                     Text("Espacios deportivos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("Elige un recinto para revisar sus horarios", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            if (isLoadingRecintos) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
+            recintosError?.let { error ->
+                item {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("No se pudieron cargar los recintos: $error", color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { refreshVersion++ }) { Text("Reintentar") }
+                    }
+                }
+            }
+            if (!isLoadingRecintos && recintosError == null && recintos.isEmpty()) {
+                item { Text("No hay recintos configurados en el backend.") }
             }
             items(recintos) { recinto ->
                 RecintoCard(recinto = recinto, onClick = { onRecintoSelected(recinto) })
