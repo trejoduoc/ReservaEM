@@ -22,7 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sebatrejo.resem.ui.screens.LoginScreen
 import com.sebatrejo.resem.ui.screens.AlumnoNavigationScreen
 import com.sebatrejo.resem.ui.screens.ReservaFormScreen
-import com.sebatrejo.resem.ui.screens.AdminHomeScreen
+import com.sebatrejo.resem.ui.screens.AdminNavigationScreen
 import com.sebatrejo.resem.ui.screens.MisReservasScreen
 import com.sebatrejo.resem.ui.screens.ReservationChatsScreen
 import com.sebatrejo.resem.ui.screens.ChatbotScreen
@@ -156,11 +156,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 composable("admin_home") {
-                    AdminHomeScreen(
+                    AdminNavigationScreen(
                         authViewModel = authViewModel,
-                        onOpenMessages = {
-                            navController.navigate("mensajes")
-                        },
+                        onOpenMessages = { navController.navigate("mensajes") },
                         onOpenReservationInbox = { solicitudId ->
                             navController.navigate("solicitud_mensajes/$solicitudId")
                         },
@@ -169,6 +167,11 @@ class MainActivity : ComponentActivity() {
                             navController.navigate("login") {
                                 popUpTo("login") { inclusive = true }
                             }
+                        },
+                        themeMode = themeMode,
+                        onThemeModeSelected = { selectedMode ->
+                            themeMode = selectedMode
+                            preferences.edit().putString("theme_mode", selectedMode).apply()
                         }
                     )
                 }
@@ -181,6 +184,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AdminHomePlaceholder() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = "🎖️ Panel del Teniente: Próximamente Aprobaciones")
+        Text(text = "ADMIN")
     }
 }

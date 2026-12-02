@@ -1,3 +1,0 @@
-firebase:
-  project-id: ${FIREBASE_PROJECT_ID:demo-reservaem}
-  emulator: true

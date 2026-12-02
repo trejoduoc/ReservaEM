@@ -5,7 +5,7 @@
 **Versión de la aplicación:** 1.0 (`debug`)
 
 **Paquete Android:** `com.sebatrejo.resem`
-**Fecha de actualización de esta ficha:** 2 de diciembre de 2026
+**Fecha de compilación referencial:** 25 de noviembre de 2026
 
 > Esta ficha complementa la información inicial del proyecto y describe las mejoras incorporadas en la versión Android actual. La ficha `PROYECTO_ESTADO.md` del directorio de documentación corresponde a una etapa anterior del desarrollo.
 
@@ -20,17 +20,12 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 | Plataforma | Aplicación nativa para Android |
 | Lenguaje e interfaz | Kotlin y Jetpack Compose con Material 3 |
 | Navegación y estado | Navigation Compose y patrón MVVM |
-| API de reservas | Microservicio Spring Boot con endpoints REST; cliente Retrofit/Gson en Android |
-| Persistencia de reservas | Cloud Firestore mediante Firebase Admin SDK en el backend; fuente principal para las reservas |
-| Autenticación | Firebase Authentication; la app envía ID tokens Bearer y el backend resuelve el perfil/rol en Firestore |
-| Persistencia auxiliar | Chats y algunas funciones de apoyo conservan acceso directo desde Android a Cloud Firestore |
-| Almacenamiento local | `SharedPreferences` guarda el tema de la app; no hay almacenamiento offline/local para reservas |
-| API externa | Open-Meteo para condiciones meteorológicas actuales; cliente Retrofit/Gson independiente del CRUD |
+| Persistencia en línea | Cloud Firestore |
+| Autenticación | Firebase Authentication; perfiles con roles de alumno y administración |
+| API externa | Open-Meteo para condiciones meteorológicas actuales; cliente Retrofit/Gson |
 | Identificador de aplicación | `com.sebatrejo.resem` |
 | Compatibilidad declarada | `minSdk 24`; `targetSdk 37` |
-| URL local predeterminada | `http://10.0.2.2:8080/` para Android Emulator; se configura con `reservaApiBaseUrl` |
-| Firebase Emulator | Configurado en `firebase.json`: Auth `9099`, Firestore `8080`, proyecto de prueba `demo-reservaem`; CRUD integrado aún no ejecutado |
-| Distribución validada | APK `debug` para pruebas; no equivale a una versión `release` firmada |
+| Distribución entregada | APK de depuración, no firmado para publicación comercial |
 
 ## 3. Mejoras incorporadas
 
@@ -45,11 +40,10 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 ### 3.2 Reservas y cupos
 
 - El formulario ofrece bloques de una hora, con inicios cada 30 minutos entre las 08:00 y las 19:00. Por ello, dos bloques consecutivos pueden compartir media hora.
-- El envío solo se habilita con fecha y bloque seleccionados, mientras el recinto y calendario estén disponibles y no exista otra solicitud pendiente igual. El backend vuelve a validar fecha futura, estado del recinto, permisos y cupos.
-- Cada solicitud representa un cupo. El calendario obtiene del backend las ocupaciones anonimizadas por recinto y rango; Android calcula los cupos visibles a partir de la capacidad y de las solicitudes activas (`PENDIENTE` o `APROBADA`) que se solapan.
-- La creación valida el estado del recinto y los cupos dentro de una transacción de Firestore ejecutada por Spring Boot. Si otra solicitud ocupa el último cupo en paralelo, el backend rechaza la operación.
-- El alumno puede eliminar una solicitud propia pendiente o aprobada. El backend verifica la propiedad, elimina la solicitud y descuenta el cupo mediante una transacción.
-- Si administración rechaza una solicitud pendiente, el backend cambia el estado y libera su cupo en una transacción. Las solicitudes aprobadas o pendientes cuentan como ocupación hasta que se cancelan o rechazan.
+- Cada solicitud representa un cupo. La disponibilidad se calcula usando la capacidad del recinto y las solicitudes activas (`PENDIENTE` o `APROBADA`) que se cruzan con el intervalo elegido.
+- La creación valida el estado del recinto y los cupos dentro de una transacción de Firestore. Si otra solicitud ocupa el último cupo en paralelo, se informa que el horario se completó.
+- El alumno puede eliminar una solicitud propia pendiente o aprobada. La operación elimina la solicitud y descuenta el cupo mediante una transacción.
+- Si administración rechaza una solicitud pendiente, también se libera su cupo. Las solicitudes aprobadas o pendientes cuentan como ocupación hasta que se cancelan o rechazan.
 
 ### 3.3 Comunicación por solicitud
 
@@ -73,7 +67,7 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 
 1. El alumno inicia sesión y selecciona un recinto habilitado.
 2. Elige fecha y bloque; la aplicación presenta los cupos disponibles según la información consultada.
-3. Al enviar, Android llama por Retrofit al backend; Spring Boot vuelve a validar estado y capacidad en una transacción de Firestore antes de guardar la solicitud.
+3. Al enviar, Firestore valida nuevamente estado y capacidad en una transacción antes de guardar la solicitud.
 4. El alumno puede seguir su estado, conversar con administración desde el chat de esa solicitud mientras sea elegible o eliminarla si continúa activa.
 5. Administración revisa la solicitud, la aprueba o la rechaza; al rechazarla, el cupo se libera.
 6. El asistente ayuda a localizar alternativas y, cuando la reserva está aprobada, el alumno puede preparar el evento de calendario.
@@ -82,13 +76,8 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 
 - `data/Models.kt`: estados, capacidades, recintos de ejemplo y bloques horarios.
 - `data/BookingLogic.kt`: cálculo de intervalos/cupos y respuestas del asistente.
-- `data/ReservationApi.kt`: contrato Retrofit, DTO JSON y envío del token Firebase Bearer.
-- `data/ReservationRepository.kt`: capa de acceso Android para recintos, disponibilidad y operaciones REST de reservas.
-- `backend/src/main/java/com/sebatrejo/resem/backend/api/`: controladores y DTO de los endpoints REST.
-- `backend/src/main/java/com/sebatrejo/resem/backend/service/ReservationService.java`: autorización, consultas y transacciones de Firestore para reservas/cupos.
-- `backend/src/main/java/com/sebatrejo/resem/backend/security/FirebaseAuthenticationFilter.java`: validación del ID token y resolución del rol.
+- `data/ReservationRepository.kt`: transacciones de creación, eliminación y rechazo de solicitudes.
 - `ui/screens/ReservaFormScreen.kt`: selección de fecha y horario y envío de reservas.
-- `ui/viewmodel/AuthViewModel.kt` y `ui/viewmodel/WeatherViewModel.kt`: estado de autenticación y consulta meteorológica expuesto a la interfaz.
 - `ui/screens/MisReservasScreen.kt`: consulta y gestión de reservas del alumno.
 - `ui/screens/AdminHomeScreen.kt`: revisión de solicitudes y acceso a sus bandejas.
 - `ui/screens/SolicitudInboxScreen.kt`: conversación asociada a una solicitud.
@@ -96,66 +85,47 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 - `ui/screens/ChatbotScreen.kt`: asistente para dudas de disponibilidad y agendamiento.
 - `MainActivity.kt`: navegación entre las pantallas de la aplicación.
 
-### 5.1 Arquitectura y contrato REST
-
-Flujo principal: `Pantallas Compose → ReservationRepository → ReservationApi (Retrofit/OkHttp) → FirebaseAuthenticationFilter → ReservationService → Cloud Firestore`. Firebase Authentication entrega la identidad; el backend verifica el ID token y toma el rol del documento `users/{uid}`. Open-Meteo es una integración aparte, y los chats continúan usando Firestore directamente desde Android.
-
-Todas las rutas siguientes requieren `Authorization: Bearer <Firebase ID token>`, salvo `GET /api/health`:
-
-| Método | Ruta | Comportamiento |
-| --- | --- | --- |
-| `GET` | `/api/recintos` | Lista recintos disponibles para la app. |
-| `GET` | `/api/recintos/{id}` | Consulta un recinto. |
-| `GET` | `/api/recintos/{id}/disponibilidad?desde=dd/MM/yyyy&hasta=dd/MM/yyyy` | Devuelve estado, capacidad y ocupaciones activas anonimizadas; acepta rangos de 1 a 31 días. |
-| `GET` | `/api/reservas` | Devuelve las reservas propias del alumno o todas para `ADMIN`. |
-| `GET` | `/api/reservas/{id}` | Consulta una reserva propia o accesible por `ADMIN`. |
-| `POST` | `/api/reservas` | Crea una solicitud `PENDIENTE` y ocupa cupos en transacción. |
-| `PATCH` | `/api/reservas/{id}/estado` | Administración aprueba o rechaza; rechazar libera cupos. |
-| `DELETE` | `/api/reservas/{id}` | El propietario cancela una solicitud activa y libera cupos. |
-
-La respuesta de disponibilidad no incluye nombres, correo ni identificador de usuario. Para configuración del servicio, credenciales y ejemplos JSON, consultar `backend/README.md`.
-
 ## 6. Verificación realizada
 
-- `testDebugUnitTest --rerun-tasks`: finalizó correctamente, incluidas las pruebas del DTO Retrofit y normalización de roles.
-- Suite de pruebas del backend ejecutada nuevamente con `--rerun-tasks` y finalizada correctamente.
-- `assembleDebug`: compilación de la variante de depuración finalizada correctamente.
-- `git diff --check`: señala una línea vacía adicional al final de `AdminHomeScreen.kt`; también informa conversiones LF/CRLF propias de Windows.
+- `testDebugUnitTest`: finalizó correctamente; las pruebas unitarias no reportaron fallos.
+- `assembleDebug`: finalizó con `BUILD SUCCESSFUL`.
+- `git diff --check`: terminó sin errores de espacios en los archivos revisados.
 - Pruebas existentes incluyen validación de fechas/horarios de calendario y lógica de disponibilidad, sugerencias de horario y exclusión de horas pasadas.
-- Tamaño del APK de depuración generado: **17.413.791 bytes** (aproximadamente **16,6 MiB**).
+- Tamaño del APK generado: **16.765.636 bytes** (aproximadamente **16,0 MiB**).
 
 ## 7. Consideraciones y trabajo pendiente
 
-- Se añadieron `firebase.json`, `.firebaserc`, `firestore.rules` y el perfil `emulator` del backend. Firebase CLI no estaba disponible y el intento de prepararla con `npx` no terminó; apareció un aviso de una dependencia que declara Node 20/22/24, mientras el entorno tiene Node 26. Por tanto, el CRUD y las transacciones aún no se han probado contra Emulator; conviene repetir con una versión de Node compatible.
-- El backend pasó `.\gradlew.bat -p backend test` en esta actualización; las pruebas unitarias y la compilación no equivalen a una prueba integrada de Firestore.
-- El almacenamiento local comprobado solo conserva el tema con `SharedPreferences`; si la pauta exige reservas disponibles sin conexión, falta implementar persistencia local (por ejemplo, Room) y sincronización.
-- Firebase Admin SDK del backend no está limitado por las reglas cliente de Firestore: el servicio debe validar cada operación y la cuenta de servicio debe tener permisos mínimos. Los chats siguen siendo acceso directo desde Android y requieren reglas Firestore comprobadas para participantes y roles.
+- La compilación y las pruebas unitarias no equivalen a una prueba de integración contra un proyecto Firebase en producción; esa verificación no se realizó.
+- No se encontraron reglas de seguridad de Firestore en el repositorio. Antes de usar datos reales, deben configurarse y probarse reglas que limiten reservas y conversaciones a sus participantes y permitan las acciones administrativas solo al rol autorizado. La comprobación de acceso en la interfaz no sustituye las reglas del servidor.
 - Los recintos de ejemplo y sus capacidades no reemplazan la configuración real de documentos en Firestore.
-- El APK generado es de depuración para pruebas/instalación manual. Para publicar se requiere una compilación `release`, firma protegida y URL HTTPS desplegada configurada en `reservaApiBaseUrl`.
+- El APK entregado es de depuración para pruebas/instalación manual. Para publicación se requiere una compilación `release`, firma de distribución y validación adicional.
 - La integración de calendario entrega un borrador al calendario del dispositivo; no se presenta como sincronización automática ni conexión directa con Google Calendar.
 
 ## 8. Texto breve para incorporar al informe
 
-Se desarrolló ReSEM, una aplicación Android nativa en Kotlin y Jetpack Compose para gestionar reservas deportivas. La app usa Retrofit para consultar recintos, disponibilidad y reservas en un microservicio Spring Boot; el backend autentica cada solicitud con ID tokens de Firebase y persiste las reservas en Cloud Firestore, validando permisos y cupos con transacciones para evitar sobreasignaciones. Firebase Authentication continúa gestionando el acceso, mientras los chats por solicitud conservan una integración directa con Firestore y Open-Meteo entrega el clima como servicio externo independiente. Se añadieron además un asistente local de preguntas frecuentes y la preparación de eventos para el calendario del dispositivo. Las pruebas unitarias y la compilación Android/backend se validaron localmente; aún se requiere probar operaciones contra Firestore Emulator o Firebase de pruebas y validar visualmente la app en un dispositivo.
+Se mejoró la aplicación Android de Gestión de Reservas Escuela Militar, desarrollada con Kotlin y Jetpack Compose, incorporando una interfaz deportiva y 14 recintos de ejemplo con estados y capacidades. El flujo de reserva utiliza bloques de una hora con inicios cada 30 minutos y controla la ocupación de cupos considerando horarios superpuestos. La creación, cancelación y liberación de cupos se realizan mediante transacciones de Cloud Firestore. También se agregó una bandeja de mensajería asociada a cada solicitud, un asistente local que orienta sobre disponibilidad y horarios, y una acción para preparar un evento en el calendario del dispositivo. La compilación de depuración y las pruebas unitarias finalizaron correctamente. La validación en Firebase en vivo y la configuración de reglas de seguridad quedan pendientes antes de utilizar información real.
 
 ## 9. Esquema sugerido para diapositivas
 
-1. **Problema y objetivo:** reservar espacios deportivos con disponibilidad visible y reglas claras para alumno y administración.
-2. **Arquitectura:** Android/Compose → Retrofit → Spring Boot → Firestore; Firebase Authentication y API meteorológica Open-Meteo.
-3. **Seguridad:** ID token Bearer, rol leído desde `users/{uid}`, separación de permisos de alumno y administración.
-4. **Flujo de reserva:** disponibilidad anonimizada, bloques de 60 minutos con inicios cada 30, transacciones y liberación de cupos.
-5. **Funciones complementarias:** chats ligados a reserva, asistente local, clima y preparación de evento de calendario.
-6. **Pruebas, límites y próximos pasos:** suites unitarias/build; falta integración con Firestore de prueba, revisión visual, cobertura del 80 % y release firmado.
+1. **Necesidad y objetivo:** claridad de disponibilidad, control de cupos y comunicación entre alumno y administración.
+2. **Experiencia de usuario:** interfaz deportiva, recintos con estados y consulta de disponibilidad.
+3. **Reserva por cupos:** bloques de 60 minutos, inicios cada 30 minutos, concurrencia, cancelación y liberación.
+4. **Funciones de apoyo:** bandeja por solicitud, asistente de horarios y borrador de evento para calendario.
+5. **Tecnología y validación:** Kotlin, Compose, Firebase, pruebas/build completados y pendientes de seguridad/integración.
 
 ## 10. Entrega del APK
 
-El APK de depuración generado para pruebas queda en `app/build/outputs/apk/debug/app-debug.apk`. No es un paquete `release` firmado para publicación.
+El APK de depuración actualizado se entrega en el Escritorio como:
+
+`C:\Users\Seba Trejo\Desktop\app2-debug.apk`
+
+La copia de compilación utilizada se encuentra en:
+
+`C:\Users\Seba Trejo\Documents\Duoc\semestre_4\app_moviles\app2\app\build\outputs\apk\debug\app-debug.apk`
 
 ## 11. Bitácora de avances frente a Parcial 4 y 5
 
 Esta sección registra el estado comprobado en cada avance. Se actualizará junto con la ficha cada vez que se incorpore una mejora, indicando qué se hizo, cómo se verificó y qué conceptos conviene poder explicar en la defensa.
-
-> Los avances 1–6 y sus tablas documentan estados anteriores a la integración del backend. El estado vigente se resume en las secciones 2–9 y en el Avance 7.
 
 ### Avance 1 — Línea base y preparación de pruebas (2 de diciembre de 2026)
 
@@ -177,13 +147,13 @@ Esta sección registra el estado comprobado en cada avance. Se actualizará junt
 | API externa | Servicio de un tercero, independiente del microservicio propio; por ejemplo, clima para planificar el uso de recintos. Debe consumirse y mostrarse sin reemplazar el CRUD de reservas. |
 | Firebase Authentication y Firestore | Authentication comprueba la identidad de la persona; Firestore almacena documentos. Son servicios distintos: mantener el inicio de sesión no obliga a que las reservas sigan guardándose en Firestore. |
 | Fuente oficial de datos | Lugar que manda sobre un tipo de dato. Si dos sistemas aceptan cambios sobre la misma reserva sin sincronización, pueden mostrar estados distintos; se debe definir quién escribe y quién consulta cada dato. |
-| MVVM y Repository | MVVM separa interfaz, estado/lógica de presentación y datos. `ReservationRepository` media entre las pantallas Android y Retrofit para aislar la UI de HTTP. |
-| Transacción | Grupo de operaciones que se confirma completo o no se confirma. El backend usa transacciones de Firestore para validar y actualizar cupos ante solicitudes simultáneas. |
+| MVVM y Repository | MVVM separa interfaz, estado/lógica de presentación y datos. Un repositorio concentra el acceso a una fuente de datos; cuando se integre el backend, deberá mediar entre ViewModel y Retrofit para aislar la UI de HTTP. |
+| Transacción | Grupo de operaciones que se confirma completo o no se confirma. La app la usa hoy en Firestore para proteger cupos ante solicitudes simultáneas; la nueva persistencia debe preservar reglas equivalentes. |
 | Prueba unitaria y cobertura | La prueba comprueba un comportamiento acotado con entradas y resultado esperado; cobertura mide cuánto código ejecutaron las pruebas, no si todos los resultados son correctos. El 80 % debe medirse y reportarse, no inferirse de que las pruebas pasen. |
 | APK firmado y llave | El APK es el instalador Android; una firma permite verificar quién lo generó y que no fue alterado. La llave privada (`.jks`) se protege y no se publica como secreto en GitHub. |
-| `localhost` en emulador | Dentro del emulador, `localhost` apunta al propio emulador, no automáticamente al PC que ejecuta Spring Boot. En Android Emulator se usa `10.0.2.2`; en un teléfono, la IP LAN o una URL HTTPS desplegada. |
+| `localhost` en emulador | Dentro del emulador, `localhost` apunta al propio emulador, no automáticamente al PC que ejecuta Spring Boot. Para una demo local se configura una dirección accesible desde el emulador o dispositivo. |
 
-### Estado resumido histórico de requisitos (antes del backend)
+### Estado resumido de requisitos
 
 | Requisito | Estado al 2 de diciembre de 2026 |
 | --- | --- |
@@ -285,37 +255,3 @@ Esta sección registra el estado comprobado en cada avance. Se actualizará junt
 | Consulta por lotes (`whereIn`) | Firestore puede buscar las fechas de un mes en grupos de hasta 30 valores; esto evita lanzar una consulta individual por cada día del calendario. |
 | Consulta informativa y transacción | El calendario ayuda a elegir, pero la transacción de creación vuelve a validar el cupo en Firestore; así se protege el límite si otra persona reserva al mismo tiempo. |
 | Estado de carga y error | Mientras los datos no llegan no se marca ningún día como libre; ante un fallo se ofrece reintento en lugar de presentar disponibilidad falsa. |
-
-### Avance 7 — Backend REST e integración Retrofit (2 de diciembre de 2026)
-
-- **Arquitectura implementada:** se añadió el microservicio Spring Boot en `backend/`, con Cloud Firestore como persistencia de reservas y Firebase Admin SDK para operaciones del servidor. El cliente Android usa `ReservationApi` y `ReservationRepository`; no mantiene una segunda colección local de reservas.
-- **Autenticación y roles:** OkHttp obtiene el Firebase ID token del usuario conectado y lo envía como `Authorization: Bearer ...`. El filtro del backend verifica el token y carga el perfil `users/{uid}`. Android ahora resuelve `role` y el alias heredado `rol`, normaliza el valor a mayúsculas y usa `ALUMNO` si ambos faltan.
-- **Operaciones REST:** Android usa `GET` para recintos, disponibilidad y reservas; `POST` para crear, `PATCH` para aprobar/rechazar y `DELETE` para cancelar. Las pantallas principales de alumno y administración dejaron de leer/escribir las reservas directamente en Firestore.
-- **Disponibilidad:** `GET /api/recintos/{id}/disponibilidad` recibe `desde` y `hasta` (`dd/MM/yyyy`), limita el intervalo a 31 días y devuelve solo el estado/capacidad del recinto y los pares fecha/hora de reservas activas; no expone datos personales. La UI agrega esas ocupaciones para pintar el calendario y seleccionar horario; la creación vuelve a validar disponibilidad en una transacción del backend.
-- **Persistencia que sigue en Android:** Firebase Authentication sigue gestionando el inicio de sesión; el chat ligado a reservas y algunas consultas auxiliares aún usan Firestore directamente y no pertenecen al contrato REST de reservas.
-- **Pruebas realizadas en esta actualización:** las suites JVM de Android y backend se ejecutaron con `--rerun-tasks`, y `assembleDebug` compiló la app. Las pruebas unitarias de DTO/roles no sustituyen una prueba de integración conectada a Firestore.
-- **Emulador local preparado:** `firebase.json` configura Auth y Firestore en los puertos `9099` y `8080`, con el proyecto `demo-reservaem`; `.firebaserc` selecciona ese ID y `firestore.rules` deniega accesos de clientes. El perfil Spring `emulator` evita ADC/credenciales de nube y exige ambas variables de emulador.
-- **Verificación del entorno:** `.\gradlew.bat -p backend test` pasó (4 pruebas). Firebase CLI no estaba disponible y su preparación no concluyó; por ello no se inició el emulador ni se ejecutó el CRUD.
-- **Pendientes:** ejecutar crear/listar/aprobar/rechazar/cancelar contra Firestore Emulator; revisar interfaz y API externa en dispositivo; medir la cobertura global del 80 %; configurar un APK `release` firmado y desplegar backend HTTPS.
-
-#### Conceptos para explicar
-
-| Concepto | Aplicación en ReSEM |
-| --- | --- |
-| Fuente de verdad | Las reservas se guardan en Firestore y el microservicio Spring Boot es la vía de acceso para los flujos principales de Android. |
-| Token Bearer | Credencial de Firebase Authentication enviada en la cabecera HTTP; el servidor valida su firma y obtiene el UID, no confía en un UID escrito por el cliente. |
-| Separación autenticación/autorización | Authentication identifica a la persona; el documento de perfil determina el rol y el servicio limita cada acción según propietario o `ADMIN`. |
-| Disponibilidad anonimizada | El calendario solo necesita ocupaciones por fecha/hora y capacidad; el endpoint evita revelar nombre, correo e identidad de quienes reservaron. |
-| Validación de concurrencia | La disponibilidad de pantalla es informativa; al crear, el backend repite la comprobación en transacción para evitar sobreasignar el último cupo. |
-
-| Requisito | Estado vigente al cierre de este avance |
-| --- | --- |
-| Microservicio Spring Boot y Firestore | Implementados; falta validar con credenciales y Firestore Emulator/proyecto de prueba. |
-| CRUD Android por Retrofit | Implementado en los flujos principales; falta probar operaciones conectadas en un entorno Firebase de prueba. |
-| Interfaz Material 3, formularios, navegación y estado | Implementados; falta verificación visual y recorrido funcional en emulador/dispositivo. |
-| Almacenamiento local | Solo se guardan preferencias del tema; las reservas no están disponibles offline. |
-| API externa Open-Meteo | Implementada con Retrofit y pruebas JVM; falta validación visual en dispositivo. |
-| Documentación técnica | README raíz, ficha y guía del backend describen arquitectura/contrato; falta agregar evidencia real del CRUD y despliegue. |
-| Roles `role`/`rol` entre app y backend | Normalización compartida en comportamiento y pruebas unitarias Android. |
-| Cobertura mínima del 80 % | Pendiente medir y demostrar. |
-| APK `release` firmado y backend HTTPS | Pendientes; no se encontró APK `release` ni configuración de firma. |

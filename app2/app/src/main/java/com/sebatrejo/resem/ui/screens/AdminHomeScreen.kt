@@ -17,18 +17,17 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.sebatrejo.resem.data.ReservaItem
-import com.sebatrejo.resem.data.ReservationRepository
-import com.sebatrejo.resem.data.toApiMessage
+import com.sebatrejo.resem.data.rechazarReservaYLiberarCupos
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,14 +35,12 @@ fun AdminHomeScreen(
     authViewModel: AuthViewModel? = null,
     onOpenMessages: () -> Unit = {},
     onOpenReservationInbox: (String) -> Unit = {},
-    onLogout: () -> Unit = {}
+    onLogout: () -> Unit = {},
+    showTopBar: Boolean = true
 ) {
+    val db = FirebaseFirestore.getInstance()
     var selectedTab by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
-    var isUpdating by remember { mutableStateOf(false) }
-    var refreshVersion by remember { mutableIntStateOf(0) }
-    var actionMessage by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
 
     // Tres listas: pendientes, aprobadas, rechazadas
     var reservasPendientes by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
@@ -52,40 +49,33 @@ fun AdminHomeScreen(
 
     val tabs = listOf("Pendientes", "Aprobadas", "Rechazadas")
 
-    LaunchedEffect(refreshVersion) {
-        isLoading = true
-        try {
-            val allReservas = ReservationRepository.getReservas().map { it.toItem() }
-            reservasPendientes = allReservas.filter { it.estado == "PENDIENTE" }
-            reservasAprobadas = allReservas.filter { it.estado == "APROBADA" }
-            reservasRechazadas = allReservas.filter { it.estado == "RECHAZADA" }
-            actionMessage = null
-        } catch (error: Exception) {
-            actionMessage = "Error al cargar reservas: ${error.toApiMessage()}"
-        } finally {
-            isLoading = false
-        }
-    }
-
-    fun actualizarEstado(id: String, estado: String) {
-        if (isUpdating) return
-        scope.launch {
-            isUpdating = true
-            actionMessage = null
-            try {
-                val updatedReservation = actualizarEstadoReserva(id, estado)
-                actionMessage = if (updatedReservation.estado == "APROBADA") {
-                    "Solicitud aprobada."
-                } else {
-                    "Solicitud rechazada y cupos liberados."
+    // Escuchar todas las reservas en tiempo real
+    LaunchedEffect(Unit) {
+        db.collection("reservas")
+            .orderBy("timestamp", Query.Direction.DESCENDING)
+            .addSnapshotListener { value, error ->
+                if (error != null) {
+                    isLoading = false
+                    return@addSnapshotListener
                 }
-                refreshVersion++
-            } catch (error: Exception) {
-                actionMessage = "Error al actualizar la solicitud: ${error.toApiMessage()}"
-            } finally {
-                isUpdating = false
+
+                val allReservas = value?.documents?.map { doc ->
+                    ReservaItem(
+                        id = doc.id,
+                        recintoNombre = doc.getString("recintoNombre") ?: "Desconocido",
+                        fecha = doc.getString("fecha") ?: "Sin fecha",
+                        hora = doc.getString("hora") ?: "Sin hora",
+                        estado = doc.getString("estado") ?: "PENDIENTE",
+                        usuarioNombre = doc.getString("usuarioNombre") ?: "Usuario",
+                        usuarioCorreo = doc.getString("usuarioCorreo") ?: "Sin correo"
+                    )
+                } ?: emptyList()
+
+                reservasPendientes = allReservas.filter { it.estado == "PENDIENTE" }
+                reservasAprobadas = allReservas.filter { it.estado == "APROBADA" }
+                reservasRechazadas = allReservas.filter { it.estado == "RECHAZADA" }
+                isLoading = false
             }
-        }
     }
 
     val currentReservas = when (selectedTab) {
@@ -96,44 +86,30 @@ fun AdminHomeScreen(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Panel del Teniente", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        authViewModel?.logout()
-                        onLogout()
-                    }) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar Sesión")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onOpenMessages) {
-                        Icon(Icons.Default.Email, contentDescription = "Mensajes de alumnos")
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+            if (showTopBar) {
+                CenterAlignedTopAppBar(
+                    title = { Text("Solicitudes", fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            authViewModel?.logout()
+                            onLogout()
+                        }) {
+                            Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar Sesión")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = onOpenMessages) {
+                            Icon(Icons.Default.Email, contentDescription = "Mensajes de alumnos")
+                        }
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
                 )
-            )
+            }
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            actionMessage?.let { message ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        message,
-                        color = if (message.startsWith("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (message.startsWith("Error")) {
-                        TextButton(onClick = { refreshVersion++ }) { Text("Reintentar") }
-                    }
-                }
-            }
             // Tabs
             TabRow(
                 selectedTabIndex = selectedTab,
@@ -205,8 +181,8 @@ fun AdminHomeScreen(
                                 AdminReservaCard(
                                     reserva = reserva,
                                     showActions = true,
-                                    onApprove = { actualizarEstado(reserva.id, "APROBADA") },
-                                    onReject = { actualizarEstado(reserva.id, "RECHAZADA") },
+                                    onApprove = { approveReserva(db, reserva.id) },
+                                    onReject = { rejectReserva(db, reserva.id) },
                                     onOpenInbox = { onOpenReservationInbox(reserva.id) }
                                 )
                             }
@@ -329,7 +305,11 @@ fun AdminReservaCard(
     }
 }
 
-private suspend fun actualizarEstadoReserva(id: String, estado: String): ReservaItem {
-    return ReservationRepository.cambiarEstado(id, estado).toItem()
+// Funciones de actualización en Firestore
+fun approveReserva(db: FirebaseFirestore, id: String) {
+    db.collection("reservas").document(id).update("estado", "APROBADA")
 }
 
+fun rejectReserva(db: FirebaseFirestore, id: String) {
+    rechazarReservaYLiberarCupos(db, id)
+}
