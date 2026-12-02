@@ -29,6 +29,7 @@ import com.sebatrejo.resem.data.ESTADO_DISPONIBLE
 import com.sebatrejo.resem.data.ESTADO_MANTENCION
 import com.sebatrejo.resem.data.ESTADO_NO_DISPONIBLE
 import com.sebatrejo.resem.data.Recinto
+import com.sebatrejo.resem.data.mapearRecintoFirestore
 
 @Composable
 fun AdminCourtConditionScreen(modifier: Modifier = Modifier) {
@@ -44,13 +45,7 @@ fun AdminCourtConditionScreen(modifier: Modifier = Modifier) {
                 isLoading = false
             } else {
                 recintos = snapshot?.documents?.map { document ->
-                    Recinto(
-                        id = document.id,
-                        nombre = document.getString("nombre") ?: "Cancha sin nombre",
-                        descripcion = document.getString("descripcion") ?: "",
-                        estado = document.getString("estado") ?: ESTADO_DISPONIBLE,
-                        cuposTotales = document.getLong("cuposTotales")?.toInt() ?: 8
-                    )
+                    mapearRecintoFirestore(document.id, document.data.orEmpty())
                 }?.sortedBy { it.nombre }.orEmpty()
                 loadError = null
                 isLoading = false

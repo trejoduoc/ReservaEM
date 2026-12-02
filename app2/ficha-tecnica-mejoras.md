@@ -35,9 +35,10 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 
 - Se aplicó una identidad visual deportiva en tonos verdes y dorados y se renovaron la portada y las tarjetas de recintos.
 - Se incorporaron ilustraciones vectoriales referenciales según el tipo de espacio deportivo.
-- Se incluyen 14 recintos de ejemplo con estado y capacidad, entre ellos canchas, gimnasio, piscinas y salas deportivas.
-- Los estados contemplados son disponible, en mantención y no disponible. Por ejemplo, la Cancha de Fútbol 2 aparece en mantención y la Cancha de Tenis 2 como no disponible.
-- Los ejemplos permiten distinguir espacios habilitados de aquellos que no deben aceptar nuevas solicitudes. Son datos de demostración; la disponibilidad real depende de los documentos configurados en Firestore.
+- El modelo conserva 14 recintos de ejemplo, pero la lista del alumno carga los recintos reales desde `recintos` en Firestore y escucha sus cambios en tiempo real; los ejemplos no se cargan automáticamente.
+- La vista administrativa de condiciones y el formulario de reserva también escuchan Firestore en tiempo real. El mapeo normaliza mayúsculas, espacios y las variantes `MANTENCION`/`MANTENIMIENTO` (incluida `Mantención`) y `NO_DISPONIBLE`/`NO DISPONIBLE`.
+- Un estado ausente o desconocido se considera no disponible. En consecuencia, la lista del alumno no permite seleccionar esos recintos y la creación vuelve a validar el estado vigente junto con los cupos dentro de una transacción de Firestore.
+- La disponibilidad real depende de documentos correctamente configurados en Firestore; el estado mostrado por la interfaz no sustituye reglas de seguridad del servidor.
 
 ### 3.2 Reservas y cupos
 
@@ -75,21 +76,22 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 
 ## 4. Flujo funcional resumido
 
-1. El alumno inicia sesión y selecciona un recinto habilitado.
+1. El alumno inicia sesión y la lista consulta los recintos de Firestore en tiempo real; solo puede seleccionar uno que esté disponible.
 2. Elige fecha y bloque; la aplicación presenta los cupos disponibles según la información consultada.
-3. Al enviar, Firestore valida nuevamente estado y capacidad en una transacción antes de guardar la solicitud.
+3. Al enviar, Firestore vuelve a validar el estado normalizado y la capacidad en una transacción antes de guardar la solicitud.
 4. El alumno puede seguir su estado, conversar con administración desde el chat de esa solicitud mientras sea elegible o eliminarla si continúa activa.
 5. Administración revisa la solicitud, la aprueba o la rechaza; al rechazarla, el cupo se libera.
 6. El asistente ayuda a localizar alternativas y, cuando la reserva está aprobada, el alumno puede preparar el evento de calendario.
 
 ## 5. Componentes técnicos relacionados
 
-- `data/Models.kt`: estados, capacidades, recintos de ejemplo y bloques horarios.
+- `data/Models.kt`: estados, mapeo/normalización de documentos de recinto, capacidades, recintos de ejemplo y bloques horarios.
 - `data/BookingLogic.kt`: cálculo de intervalos/cupos y respuestas del asistente.
 - `data/ReservationRepository.kt`: transacciones de creación, eliminación y rechazo de solicitudes.
 - `ui/screens/ReservaFormScreen.kt`: selección de fecha y horario y envío de reservas.
 - `ui/screens/MisReservasScreen.kt`: consulta y gestión de reservas del alumno.
 - `ui/screens/AdminHomeScreen.kt`: revisión de solicitudes y acceso a sus bandejas.
+- `ui/screens/AdminCourtConditionScreen.kt` y `ui/screens/AlumnoHomeScreen.kt`: consulta en tiempo real del estado de los recintos.
 - `ui/screens/SolicitudInboxScreen.kt`: conversación asociada a una solicitud.
 - `ui/screens/ReservationChatsScreen.kt`: listado de conversaciones vigentes, una por reserva.
 - `ui/screens/ChatbotScreen.kt`: asistente para dudas de disponibilidad y agendamiento.
@@ -184,7 +186,7 @@ Este registro conserva el estado de una etapa anterior; sus pendientes sobre Spr
 
 | Requisito | Estado al 2 de diciembre de 2026 |
 | --- | --- |
-| App Android y flujo actual de reservas | Implementados sobre Kotlin, Jetpack Compose, Firebase Authentication y Firestore; falta demostrar ejecución estable en el entorno de evaluación. |
+| App Android y flujo actual de reservas | Implementados sobre Kotlin, Jetpack Compose, Firebase Authentication y Firestore; estados de recintos sincronizados en tiempo real y validados al reservar. Falta demostrar ejecución estable en el entorno de evaluación. |
 | Microservicio propio Spring Boot y base de datos | Parcial: CRUD REST implementado con H2 local; falta endurecer seguridad/lógica, probarlo en el contexto de entrega y desplegar una base compartida si corresponde. |
 | CRUD desde Android mediante Retrofit | Pendiente de integración funcional: existen API/repository Retrofit configurables, pero las pantallas de reservas continúan usando Firestore. |
 | API externa integrada visualmente | Implementada con Open-Meteo y Retrofit; falta validar visualmente la pantalla y conectividad desde un emulador/dispositivo. |
@@ -311,6 +313,23 @@ Los porcentajes anteriores corresponden a los pesos identificados en los PDF rev
 - **Seguridad y alcance:** el backend no verifica tokens Firebase, roles ni cupos, y no está desplegado en un servicio compartido. Se debe mantener local y con datos ficticios; no abrir puertos de Windows ni exponerlo públicamente como solución a la conectividad.
 - **Estado de validación reportado:** el README registra pruebas de backend y compilación Android exitosas en avances previos. Antes de la evaluación, volver a ejecutar las pruebas desde el entorno final y ensayar el flujo en un dispositivo/emulador.
 - **Alineación académica:** la existencia de endpoints no demuestra por sí sola el criterio de integración del Parcial 4 ni la modificación app–microservicio–base de datos del Parcial 5. Esa integración segura y demostrable sigue siendo la brecha prioritaria.
+
+### Avance 8 — Estados de recintos sincronizados con Firestore (2 de diciembre de 2026)
+
+- **Problema corregido:** la lista del alumno podía mostrar datos de ejemplo en vez de las condiciones configuradas en Firestore, y un estado faltante/desconocido podía interpretarse como disponible.
+- **Cambio:** la lista del alumno, la vista administrativa de condiciones y el formulario observan documentos de `recintos` en tiempo real. Un mapeo compartido normaliza los estados, y los valores faltantes o no reconocidos se consideran no disponibles.
+- **Integridad de reserva:** la interfaz solo permite seleccionar recintos disponibles; `ReservationRepository` vuelve a comprobar estado y capacidad en la transacción al crear una solicitud, evitando depender solo de lo que presenta la pantalla.
+- **Pruebas:** `RecintoFirestoreMappingTest` comprueba estados de mantención/no disponible, variantes con espacios y tildes, y valores faltantes o inválidos. `testDebugUnitTest` y `assembleDebug` finalizaron correctamente en esta actualización.
+- **Límite:** los cambios se reflejan si Firebase está configurado, hay conexión y las reglas permiten leer los documentos; esta escucha no reemplaza reglas de seguridad ni se validó contra un proyecto Firebase real.
+
+#### Conceptos para entender y defender
+
+| Concepto | Explicación aplicada al proyecto |
+| --- | --- |
+| Escucha en tiempo real | `addSnapshotListener` mantiene la UI actualizada ante cambios del documento/colección mientras la pantalla está activa; la suscripción se libera al salir de la vista. |
+| Normalización de estado | El mapeo convierte variantes textuales a estados internos conocidos para que la comparación no dependa de mayúsculas, tildes o espacios. |
+| Denegación segura | Si falta un estado o su valor no se reconoce, se bloquea la disponibilidad en vez de asumir que el recinto está abierto. |
+| Validación transaccional | La UI ayuda a elegir, pero la transacción consulta otra vez el estado y los cupos antes de escribir para manejar cambios concurrentes. |
 
 #### Guion de defensa individual (15 minutos)
 

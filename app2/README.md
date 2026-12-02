@@ -5,7 +5,7 @@ Aplicación Android para gestionar solicitudes de uso de recintos deportivos de 
 ## Funcionalidades disponibles
 
 - Inicio de sesión con Firebase Authentication y navegación según el rol del usuario (`ADMIN` o alumno).
-- Consulta de recintos y selección de fecha y horario para solicitar una reserva.
+- Consulta en tiempo real de los recintos de Firestore y selección de fecha y horario para solicitar una reserva.
 - Navegación inferior del alumno entre Inicio, Reservas y Mensajes; configuración de tema claro, oscuro o según el dispositivo.
 - Cálculo de disponibilidad por cupos considerando reservas activas que se superponen en el horario.
 - Creación, cancelación y rechazo de solicitudes con operaciones transaccionales en Cloud Firestore.
@@ -15,7 +15,7 @@ Aplicación Android para gestionar solicitudes de uso de recintos deportivos de 
 - Preparación de un evento para abrirlo en el calendario del dispositivo; el usuario debe confirmar su creación.
 - Sección de clima actual de Santiago con temperatura, sensación térmica, humedad, precipitación y viento desde Open-Meteo.
 
-Los recintos de ejemplo no sustituyen los documentos reales que deben existir en Firestore.
+Los documentos reales deben existir en la colección `recintos` de Firestore; los ejemplos del código no se cargan automáticamente.
 
 ## Tecnologías y arquitectura actual
 
@@ -25,7 +25,7 @@ Los recintos de ejemplo no sustituyen los documentos reales que deben existir en
 - Firebase Authentication para el acceso y Cloud Firestore para los datos actuales.
 - Retrofit, OkHttp y Gson para Open-Meteo; también se agregó un cliente optativo para el contrato REST de reservas.
 - Módulo Spring Boot con CRUD REST de demostración y persistencia local H2.
-- Pruebas JVM con JUnit para lógica de reservas, preparación de eventos y conversión/códigos de clima.
+- Pruebas JVM con JUnit para lógica de reservas, mapeo de estados de recintos, preparación de eventos y conversión/códigos de clima.
 
 Las pantallas principales de reservas siguen usando Firebase/Firestore. El cliente Retrofit y el microservicio Spring Boot de demostración están preparados, pero todavía no están conectados a esas pantallas ni desplegados en un servidor compartido; no se deben mezclar ambos almacenamientos.
 
@@ -47,7 +47,7 @@ Se requiere Android Studio con el SDK solicitado por el proyecto y conexión a i
 2. Habilita Email/Password en Firebase Authentication y crea la base de datos de Cloud Firestore.
 3. Descarga el archivo de configuración de Firebase y guárdalo localmente como `app/google-services.json` dentro de `app2`. Este archivo está excluido de Git; no lo agregues al repositorio ni compartas claves privadas.
 4. Crea la cuenta de cada integrante en Authentication y un documento `users/{UID}` en Firestore (usa como ID el UID de Authentication). Incluye `role` (`ADMIN` o `ALUMNO`), `nombre` y `correo`.
-5. Para reservas reales, crea documentos en `recintos` con los campos que consume la app, como `nombre`, `descripcion`, `estado` (`DISPONIBLE`, `MANTENCION` o `NO_DISPONIBLE`) y `cuposTotales`. Los recintos de ejemplo del código no se cargan automáticamente en Firestore.
+5. Para reservas reales, crea documentos en `recintos` con los campos que consume la app, como `nombre`, `descripcion`, `estado` (`DISPONIBLE`, `MANTENCION` o `NO_DISPONIBLE`) y `cuposTotales`. La app normaliza variantes de mantención y no disponible; si el estado falta o no se reconoce, bloquea el recinto. Los recintos de ejemplo del código no se cargan automáticamente en Firestore.
 6. Configura y prueba reglas de seguridad de Firestore antes de usar datos reales. Este repositorio no incluye reglas; los controles de la interfaz no protegen por sí solos la base de datos.
 
 ### Ejecutar pruebas y compilar
@@ -65,7 +65,7 @@ Para conocer las funciones y limitaciones actuales, revisa también `ficha-tecni
 
 ## Persistencia y datos
 
-La aplicación consulta y modifica datos de Firestore. Entre las colecciones utilizadas se encuentran `users`, `recintos`, `reservas` y `cupos_horarios`; los mensajes de cada chat están en `reservas/{id}/mensajes`. Las reservas activas (`PENDIENTE` y `APROBADA`) ocupan cupos; cancelar o rechazar una solicitud libera los cupos correspondientes mediante transacciones.
+La aplicación consulta y modifica datos de Firestore. La lista del alumno, la vista administrativa de condiciones y el formulario de reserva escuchan cambios de `recintos` en tiempo real. Solo los recintos cuyo estado normalizado sea `DISPONIBLE` se pueden seleccionar; los estados ausentes o desconocidos se consideran no disponibles, y la creación vuelve a validar el estado y los cupos dentro de una transacción. Entre las colecciones utilizadas se encuentran `users`, `recintos`, `reservas` y `cupos_horarios`; los mensajes de cada chat están en `reservas/{id}/mensajes`. Las reservas activas (`PENDIENTE` y `APROBADA`) ocupan cupos; cancelar o rechazar una solicitud libera los cupos correspondientes mediante transacciones.
 
 La limpieza de mensajes expirados ocurre al consultar la pantalla de Mensajes y depende de las reglas/permisos de Firestore. No se ejecuta en segundo plano si nadie abre la app; para garantizarla se necesita una Cloud Function programada. Las reglas de Firestore también deben aplicar en el servidor las restricciones de participantes y roles.
 
@@ -94,7 +94,7 @@ La conexión HTTP sin cifrar solo está habilitada en la variante `debug`; `rele
 | API externa consumida con Retrofit y visible en la app | Implementada: sección de clima actual con datos de Open-Meteo; el endpoint respondió con los campos esperados. Falta validar la pantalla en un emulador/dispositivo. |
 | Pruebas unitarias y cobertura mínima del 80% | Hay pruebas JUnit de lógica seleccionada; el porcentaje global no está medido ni demostrado. |
 | APK release firmado y llave de distribución | Pendiente; se ha generado APK debug, no release firmado. No se debe subir una llave privada al repositorio. |
-| GitHub, commits por integrante y planificación Trello | Requiere evidencias del equipo; no se puede acreditar solo con el código local. |
+| GitHub, commits por integrante y planificación Trello | Rodrigo Zúñiga figura en la sección de colaboradores; commits por integrante y planificación Trello aún requieren evidencias del equipo. |
 | Documentación de ejecución | Este README cubre el estado y los comandos actuales; faltan los datos reales del backend/API cuando se implementen. |
 
 ## Próximos pasos recomendados
@@ -108,8 +108,8 @@ La conexión HTTP sin cifrar solo está habilitada en la variante `debug`; `rele
 
 ## Pruebas
 
-La verificación de esta actualización ejecutó `testDebugUnitTest` y `assembleDebug`, ambas finalizaron correctamente. Las pruebas unitarias no equivalen a una prueba de integración contra un proyecto Firebase en producción ni demuestran cobertura del 80%.
+La verificación de esta actualización ejecutó `testDebugUnitTest` y `assembleDebug`, ambas finalizaron correctamente. Las pruebas incluyen el mapeo de estados de Firestore, pero no equivalen a una prueba de integración contra Firebase en producción ni demuestran cobertura del 80%.
 
-## Integrante del equipo
+## Colaboradores
 
-Rodrigo Zúñiga
+- Rodrigo Zúñiga

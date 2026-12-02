@@ -28,7 +28,7 @@ fun crearReservaConCupos(
 
     db.runTransaction { transaction ->
         val recinto = transaction.get(recintoRef)
-        val estadoRecinto = recinto.getString("estado") ?: ESTADO_DISPONIBLE
+        val estadoRecinto = normalizarEstadoRecinto(recinto.getString("estado"))
         check(estadoRecinto == ESTADO_DISPONIBLE) { "CANCHA_NO_DISPONIBLE" }
         val capacidadActual = (recinto.getLong("cuposTotales")?.toInt() ?: capacidad).coerceAtLeast(1)
         val reservaExistente = transaction.get(nuevaReservaRef)

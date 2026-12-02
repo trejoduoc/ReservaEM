@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,7 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.FirebaseFirestore
+import com.sebatrejo.resem.data.ESTADO_DISPONIBLE
 import com.sebatrejo.resem.data.Recinto
+import com.sebatrejo.resem.data.mapearRecintoFirestore
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,8 +38,28 @@ fun AlumnoHomeScreen(
     themeMode: String,
     onThemeModeSelected: (String) -> Unit
 ) {
-    val recintos = com.sebatrejo.resem.data.RECINTOS_EJEMPLO
+    val db = remember { FirebaseFirestore.getInstance() }
+    var recintos by remember { mutableStateOf<List<Recinto>>(emptyList()) }
+    var isLoadingRecintos by remember { mutableStateOf(true) }
+    var recintosError by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+
+    DisposableEffect(db) {
+        val registration = db.collection("recintos").addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                recintosError = error.localizedMessage ?: "No se pudieron cargar los recintos."
+                isLoadingRecintos = false
+            } else {
+                recintos = snapshot?.documents
+                    ?.map { document -> mapearRecintoFirestore(document.id, document.data.orEmpty()) }
+                    ?.sortedBy { it.nombre }
+                    .orEmpty()
+                recintosError = null
+                isLoadingRecintos = false
+            }
+        }
+        onDispose { registration.remove() }
+    }
 
     Scaffold(
         topBar = {
@@ -90,7 +114,7 @@ fun AlumnoHomeScreen(
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "14 recintos · estados y cupos por bloque",
+                                text = "Estados y cupos sincronizados en tiempo real",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 style = MaterialTheme.typography.labelLarge
@@ -112,7 +136,36 @@ fun AlumnoHomeScreen(
             item {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
                     Text("Espacios deportivos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Elige un recinto para revisar sus horarios", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Estados sincronizados desde Firestore", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (isLoadingRecintos) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Cargando recintos…")
+                    }
+                }
+            } else if (recintosError != null) {
+                item {
+                    Text(
+                        recintosError.orEmpty(),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            } else if (recintos.isEmpty()) {
+                item {
+                    Text(
+                        "No hay recintos registrados en Firestore.",
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             items(recintos) { recinto ->
@@ -154,7 +207,7 @@ fun RecintoCard(recinto: Recinto, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
+            .clickable(enabled = recinto.estado == ESTADO_DISPONIBLE) { onClick() },
         shape = MaterialTheme.shapes.extraLarge,
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)

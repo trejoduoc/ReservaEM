@@ -1,6 +1,7 @@
 package com.sebatrejo.resem.data
 
 import com.google.firebase.Timestamp
+import java.util.Locale
 
 data class User(
     val uid: String = "",
@@ -44,6 +45,32 @@ data class ReservaItem(
 const val ESTADO_DISPONIBLE = "DISPONIBLE"
 const val ESTADO_MANTENCION = "MANTENCION"
 const val ESTADO_NO_DISPONIBLE = "NO_DISPONIBLE"
+
+fun mapearRecintoFirestore(id: String, data: Map<String, Any?>): Recinto {
+    val cupos = (data["cuposTotales"] as? Number)?.toInt() ?: 8
+    return Recinto(
+        id = id,
+        nombre = data["nombre"] as? String ?: "Cancha sin nombre",
+        descripcion = data["descripcion"] as? String ?: "",
+        estado = normalizarEstadoRecinto(data["estado"] as? String),
+        cuposTotales = cupos.coerceAtLeast(1)
+    )
+}
+
+fun normalizarEstadoRecinto(estado: String?): String {
+    val normalized = estado
+        ?.trim()
+        ?.uppercase(Locale.ROOT)
+        ?.replace('Ó', 'O')
+        ?.replace(' ', '_')
+
+    return when (normalized) {
+        ESTADO_DISPONIBLE -> ESTADO_DISPONIBLE
+        ESTADO_MANTENCION, "MANTENIMIENTO" -> ESTADO_MANTENCION
+        ESTADO_NO_DISPONIBLE -> ESTADO_NO_DISPONIBLE
+        else -> ESTADO_NO_DISPONIBLE
+    }
+}
 
 val RECINTOS_EJEMPLO = listOf(
     Recinto("1", "Cancha de Fútbol 1", "Césped sintético", cuposTotales = 12),

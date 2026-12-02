@@ -34,8 +34,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.sebatrejo.resem.data.BLOQUES_HORARIO
 import com.sebatrejo.resem.data.EstadoDisponibilidadDia
 import com.sebatrejo.resem.data.ESTADO_DISPONIBLE
-import com.sebatrejo.resem.data.RECINTOS_EJEMPLO
+import com.sebatrejo.resem.data.ESTADO_NO_DISPONIBLE
 import com.sebatrejo.resem.data.ReservaCupo
+import com.sebatrejo.resem.data.mapearRecintoFirestore
 import com.sebatrejo.resem.data.bloqueEsFuturo
 import com.sebatrejo.resem.data.calcularDisponibilidadDia
 import com.sebatrejo.resem.data.cuposDisponibles
@@ -69,26 +70,28 @@ fun ReservaFormScreen(
     var calendarRefreshVersion by remember { mutableIntStateOf(0) }
     var visibleMonthMillis by remember { mutableStateOf(startOfMonthMillis()) }
     var reservaPendienteExistente by remember { mutableStateOf(false) }
-    var estadoRecinto by remember {
-        mutableStateOf(RECINTOS_EJEMPLO.firstOrNull { it.id == recintoId }?.estado ?: ESTADO_DISPONIBLE)
-    }
-    var capacidadRecinto by remember {
-        mutableIntStateOf(RECINTOS_EJEMPLO.firstOrNull { it.id == recintoId }?.cuposTotales ?: 8)
-    }
+    var estadoRecinto by remember { mutableStateOf(ESTADO_NO_DISPONIBLE) }
+    var capacidadRecinto by remember { mutableIntStateOf(8) }
 
     val monthDateKeys = remember(visibleMonthMillis) { calendarDateKeys(visibleMonthMillis) }
     val visibleMonth = remember(visibleMonthMillis) {
         Calendar.getInstance().apply { timeInMillis = visibleMonthMillis }
     }
 
-    LaunchedEffect(recintoId) {
-        db.collection("recintos").document(recintoId).get()
-            .addOnSuccessListener { document ->
-                if (document.exists()) {
-                    estadoRecinto = document.getString("estado") ?: estadoRecinto
-                    capacidadRecinto = (document.getLong("cuposTotales")?.toInt() ?: capacidadRecinto).coerceAtLeast(1)
+    DisposableEffect(db, recintoId) {
+        val registration = db.collection("recintos").document(recintoId)
+            .addSnapshotListener { document, error ->
+                if (error != null) {
+                    estadoRecinto = ESTADO_NO_DISPONIBLE
+                    errorMessage = error.localizedMessage ?: "No se pudo consultar la condición del recinto."
+                } else {
+                    val recinto = document?.takeIf { it.exists() }
+                        ?.let { mapearRecintoFirestore(it.id, it.data.orEmpty()) }
+                    estadoRecinto = recinto?.estado ?: ESTADO_NO_DISPONIBLE
+                    capacidadRecinto = recinto?.cuposTotales ?: 8
                 }
             }
+        onDispose { registration.remove() }
     }
 
     LaunchedEffect(recintoId, visibleMonthMillis, capacidadRecinto, estadoRecinto, calendarRefreshVersion) {
