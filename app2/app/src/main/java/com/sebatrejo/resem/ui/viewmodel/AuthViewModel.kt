@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.sebatrejo.resem.data.User
 
 class AuthViewModel : ViewModel() {
     private val auth = FirebaseAuth.getInstance()
@@ -12,6 +13,16 @@ class AuthViewModel : ViewModel() {
     var isLoading = mutableStateOf(false)
     var userRole = mutableStateOf<String?>(null)
     var authError = mutableStateOf<String?>(null)
+    var currentUser = mutableStateOf<User?>(null)
+
+    val currentUserId: String
+        get() = auth.currentUser?.uid ?: ""
+
+    val currentUserName: String
+        get() = currentUser.value?.nombre ?: ""
+
+    val currentUserEmail: String
+        get() = currentUser.value?.correo ?: auth.currentUser?.email ?: ""
 
     fun login(email: String, pass: String, onResult: (Boolean) -> Unit) {
         isLoading.value = true
@@ -20,7 +31,8 @@ class AuthViewModel : ViewModel() {
         auth.signInWithEmailAndPassword(email, pass)
             .addOnCompleteListener { task ->
                 if (task.isSuccessful) {
-                    checkUserRole(auth.currentUser?.uid ?: "", onResult)
+                    val uid = auth.currentUser?.uid ?: ""
+                    loadUserData(uid, onResult)
                 } else {
                     authError.value = "Error: ${task.exception?.message}"
                     isLoading.value = false
@@ -29,12 +41,17 @@ class AuthViewModel : ViewModel() {
             }
     }
 
-    private fun checkUserRole(uid: String, onResult: (Boolean) -> Unit) {
+    private fun loadUserData(uid: String, onResult: (Boolean) -> Unit) {
         db.collection("users").document(uid).get()
             .addOnCompleteListener { task ->
                 if (task.isSuccessful && task.result != null) {
-                    val role = task.result?.getString("role") ?: "ALUMNO"
+                    val doc = task.result
+                    val role = doc?.getString("role") ?: "ALUMNO"
+                    val nombre = doc?.getString("nombre") ?: doc?.getString("name") ?: "Usuario"
+                    val correo = doc?.getString("correo") ?: doc?.getString("email") ?: auth.currentUser?.email ?: ""
+
                     userRole.value = role
+                    currentUser.value = User(uid = uid, nombre = nombre, correo = correo, rol = role)
                     isLoading.value = false
                     onResult(true)
                 } else {
@@ -48,5 +65,10 @@ class AuthViewModel : ViewModel() {
     fun logout() {
         auth.signOut()
         userRole.value = null
+        currentUser.value = null
+    }
+
+    fun isAuthenticated(): Boolean {
+        return auth.currentUser != null
     }
 }

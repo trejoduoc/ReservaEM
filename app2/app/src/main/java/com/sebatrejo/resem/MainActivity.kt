@@ -5,8 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
@@ -14,16 +20,33 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sebatrejo.resem.ui.screens.LoginScreen
-import com.sebatrejo.resem.ui.screens.AlumnoHomeScreen
+import com.sebatrejo.resem.ui.screens.AlumnoNavigationScreen
 import com.sebatrejo.resem.ui.screens.ReservaFormScreen
 import com.sebatrejo.resem.ui.screens.AdminHomeScreen
 import com.sebatrejo.resem.ui.screens.MisReservasScreen
+import com.sebatrejo.resem.ui.screens.ReservationChatsScreen
+import com.sebatrejo.resem.ui.screens.ChatbotScreen
+import com.sebatrejo.resem.ui.screens.SolicitudInboxScreen
+import com.sebatrejo.resem.ui.screens.WeatherScreen
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
+import com.sebatrejo.resem.ui.theme.ResemTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            val preferences = remember { getSharedPreferences("resem_preferences", MODE_PRIVATE) }
+            var themeMode by remember {
+                mutableStateOf(preferences.getString("theme_mode", "SYSTEM") ?: "SYSTEM")
+            }
+            var studentTab by remember { mutableIntStateOf(0) }
+            val useDarkTheme = when (themeMode) {
+                "DARK" -> true
+                "LIGHT" -> false
+                else -> isSystemInDarkTheme()
+            }
+
+            ResemTheme(darkTheme = useDarkTheme) {
             val navController = rememberNavController()
             val authViewModel: AuthViewModel = viewModel()
 
@@ -34,36 +57,87 @@ class MainActivity : ComponentActivity() {
                 composable("login") {
                     LoginScreen(
                         viewModel = authViewModel,
+                        themeMode = themeMode,
+                        onThemeModeSelected = { selectedMode ->
+                            themeMode = selectedMode
+                            preferences.edit().putString("theme_mode", selectedMode).apply()
+                        },
                         onLoginSuccess = { role ->
                             if (role == "ADMIN") {
-                                navController.navigate("admin_home")
+                                navController.navigate("admin_home") {
+                                    popUpTo("login") { inclusive = true }
+                                }
                             } else {
-                                navController.navigate("alumno_home")
+                                navController.navigate("alumno_home") {
+                                    popUpTo("login") { inclusive = true }
+                                }
                             }
                         }
                     )
                 }
 
                 composable("alumno_home") {
-                    AlumnoHomeScreen(
+                    AlumnoNavigationScreen(
                         authViewModel = authViewModel,
+                        selectedTab = studentTab,
+                        onTabSelected = { studentTab = it },
                         onRecintoSelected = { recinto ->
                             navController.navigate("reserva_form/${recinto.id}/${recinto.nombre}")
                         },
-                        onViewMyReservations = {
-                            navController.navigate("mis_reservas")
+                        onOpenReservationInbox = { solicitudId ->
+                            navController.navigate("solicitud_mensajes/$solicitudId")
+                        },
+                        onOpenChatbot = {
+                            navController.navigate("asistente")
+                        },
+                        onOpenWeather = {
+                            navController.navigate("clima")
                         },
                         onLogout = {
                             authViewModel.logout()
                             navController.navigate("login") {
                                 popUpTo("login") { inclusive = true }
                             }
+                        },
+                        themeMode = themeMode,
+                        onThemeModeSelected = { selectedMode ->
+                            themeMode = selectedMode
+                            preferences.edit().putString("theme_mode", selectedMode).apply()
                         }
                     )
                 }
 
                 composable("mis_reservas") {
                     MisReservasScreen(
+                        authViewModel = authViewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenInbox = { solicitudId -> navController.navigate("solicitud_mensajes/$solicitudId") }
+                    )
+                }
+
+                composable("mensajes") {
+                    ReservationChatsScreen(
+                        authViewModel = authViewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenReservation = { solicitudId ->
+                            navController.navigate("solicitud_mensajes/$solicitudId")
+                        }
+                    )
+                }
+
+                composable("asistente") {
+                    ChatbotScreen(onBack = { navController.popBackStack() })
+                }
+
+                composable("clima") {
+                    WeatherScreen(onBack = { navController.popBackStack() })
+                }
+
+                composable("solicitud_mensajes/{solicitudId}") { backStackEntry ->
+                    val solicitudId = backStackEntry.arguments?.getString("solicitudId") ?: ""
+                    SolicitudInboxScreen(
+                        solicitudId = solicitudId,
+                        authViewModel = authViewModel,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -75,14 +149,30 @@ class MainActivity : ComponentActivity() {
                         recintoId = id,
                         recintoNombre = nombre,
                         onReservationComplete = {
-                            navController.navigate("mis_reservas")
+                            studentTab = 1
+                            navController.popBackStack()
                         }
                     )
                 }
 
                 composable("admin_home") {
-                    AdminHomeScreen()
+                    AdminHomeScreen(
+                        authViewModel = authViewModel,
+                        onOpenMessages = {
+                            navController.navigate("mensajes")
+                        },
+                        onOpenReservationInbox = { solicitudId ->
+                            navController.navigate("solicitud_mensajes/$solicitudId")
+                        },
+                        onLogout = {
+                            authViewModel.logout()
+                            navController.navigate("login") {
+                                popUpTo("login") { inclusive = true }
+                            }
+                        }
+                    )
                 }
+            }
             }
         }
     }

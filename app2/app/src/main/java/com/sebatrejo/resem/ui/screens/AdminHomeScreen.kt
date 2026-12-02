@@ -1,11 +1,20 @@
 package com.sebatrejo.resem.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,15 +26,29 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.sebatrejo.resem.data.ReservaItem
+import com.sebatrejo.resem.data.rechazarReservaYLiberarCupos
+import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AdminHomeScreen() {
+fun AdminHomeScreen(
+    authViewModel: AuthViewModel? = null,
+    onOpenMessages: () -> Unit = {},
+    onOpenReservationInbox: (String) -> Unit = {},
+    onLogout: () -> Unit = {}
+) {
     val db = FirebaseFirestore.getInstance()
-    var reservas by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
+    var selectedTab by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
 
-    // Escuchar reservas en tiempo real (Solo las PENDIENTES)
+    // Tres listas: pendientes, aprobadas, rechazadas
+    var reservasPendientes by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
+    var reservasAprobadas by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
+    var reservasRechazadas by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
+
+    val tabs = listOf("Pendientes", "Aprobadas", "Rechazadas")
+
+    // Escuchar todas las reservas en tiempo real
     LaunchedEffect(Unit) {
         db.collection("reservas")
             .orderBy("timestamp", Query.Direction.DESCENDING)
@@ -35,61 +58,143 @@ fun AdminHomeScreen() {
                     return@addSnapshotListener
                 }
 
-                val list = value?.documents?.mapIndexed { index, doc ->
+                val allReservas = value?.documents?.map { doc ->
                     ReservaItem(
                         id = doc.id,
                         recintoNombre = doc.getString("recintoNombre") ?: "Desconocido",
                         fecha = doc.getString("fecha") ?: "Sin fecha",
                         hora = doc.getString("hora") ?: "Sin hora",
-                        estado = doc.getString("estado") ?: "PENDIENTE"
+                        estado = doc.getString("estado") ?: "PENDIENTE",
+                        usuarioNombre = doc.getString("usuarioNombre") ?: "Usuario",
+                        usuarioCorreo = doc.getString("usuarioCorreo") ?: "Sin correo"
                     )
-                }?.filter { it.estado == "PENDIENTE" } ?: emptyList()
+                } ?: emptyList()
 
-                reservas = list
+                reservasPendientes = allReservas.filter { it.estado == "PENDIENTE" }
+                reservasAprobadas = allReservas.filter { it.estado == "APROBADA" }
+                reservasRechazadas = allReservas.filter { it.estado == "RECHAZADA" }
                 isLoading = false
             }
+    }
+
+    val currentReservas = when (selectedTab) {
+        1 -> reservasAprobadas
+        2 -> reservasRechazadas
+        else -> reservasPendientes
     }
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Panel del Teniente", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        authViewModel?.logout()
+                        onLogout()
+                    }) {
+                        Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar Sesión")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenMessages) {
+                        Icon(Icons.Default.Email, contentDescription = "Mensajes de alumnos")
+                    }
+                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
             )
         }
     ) { padding ->
-        if (isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else if (reservas.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No hay solicitudes pendientes 🎖️", fontSize = 18.sp)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // Tabs
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
-                item {
-                    Text(
-                        text = "Solicitudes Pendientes",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                tabs.forEachIndexed { index, title ->
+                    val count = when (index) {
+                        0 -> reservasPendientes.size
+                        1 -> reservasAprobadas.size
+                        2 -> reservasRechazadas.size
+                        else -> 0
+                    }
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        text = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(text = title, fontSize = 13.sp)
+                                if (count > 0) {
+                                    Text(
+                                        text = "($count)",
+                                        fontSize = 11.sp,
+                                        color = if (selectedTab == index) MaterialTheme.colorScheme.primary else Color.Gray
+                                    )
+                                }
+                            }
+                        }
                     )
                 }
-                items(reservas) { reserva ->
-                    AdminReservaCard(
-                        reserva = reserva,
-                        onApprove = { approveReserva(db, reserva.id) },
-                        onReject = { rejectReserva(db, reserva.id) }
-                    )
+            }
+
+            // Contenido
+            if (isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (currentReservas.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            tint = Color.Gray
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = when (selectedTab) {
+                                1 -> "No hay reservas aprobadas"
+                                2 -> "No hay reservas rechazadas"
+                                else -> "No hay solicitudes pendientes 🎖️"
+                            },
+                            fontSize = 18.sp,
+                            color = Color.Gray
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(currentReservas) { reserva ->
+                        when (selectedTab) {
+                            0 -> {
+                                // Pendientes: mostrar botones de aprobar/rechazar
+                                AdminReservaCard(
+                                    reserva = reserva,
+                                    showActions = true,
+                                    onApprove = { approveReserva(db, reserva.id) },
+                                    onReject = { rejectReserva(db, reserva.id) },
+                                    onOpenInbox = { onOpenReservationInbox(reserva.id) }
+                                )
+                            }
+                            else -> {
+                                // Historial: solo mostrar info
+                                AdminReservaCard(
+                                    reserva = reserva,
+                                    showActions = false,
+                                    onApprove = {},
+                                    onReject = {},
+                                    onOpenInbox = { onOpenReservationInbox(reserva.id) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -98,43 +203,99 @@ fun AdminHomeScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AdminReservaCard(reserva: ReservaItem, onApprove: () -> Unit, onReject: () -> Unit) {
+fun AdminReservaCard(
+    reserva: ReservaItem,
+    showActions: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+    onOpenInbox: () -> Unit
+) {
+    val statusColor = when (reserva.estado) {
+        "APROBADA" -> Color(0xFF4CAF50)
+        "RECHAZADA" -> Color.Red
+        else -> Color(0xFFFFC107)
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            // Encabezado con recinto y estado
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(text = reserva.recintoNombre, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(text = "${reserva.fecha} | ${reserva.hora}", color = Color.Gray)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = reserva.recintoNombre, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(text = "📅 ${reserva.fecha}", color = Color.Gray, fontSize = 14.sp)
+                    Text(text = "🕐 ${reserva.hora}", color = Color.Gray, fontSize = 14.sp)
                 }
-                Badge { Text("PENDIENTE") }
+                Badge(containerColor = statusColor) {
+                    Text(reserva.estado, color = Color.White, fontSize = 11.sp)
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onReject, colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)) {
-                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Rechazar")
+            // Datos del solicitante
+            Column {
+                Text(
+                    text = "Solicitante:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.Gray
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Gray)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = reserva.usuarioNombre, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onApprove,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Gray)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = reserva.usuarioCorreo, fontSize = 13.sp, color = Color.Gray)
+                }
+            }
+
+            // Botones de acción (solo para pendientes)
+            OutlinedButton(onClick = onOpenInbox, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Abrir bandeja de esta solicitud")
+            }
+
+            AnimatedVisibility(
+                visible = showActions,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Aprobar")
+                    OutlinedButton(
+                        onClick = onReject,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Red),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Rechazar", fontSize = 13.sp)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onApprove,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Aprobar", fontSize = 13.sp)
+                    }
                 }
             }
         }
@@ -147,5 +308,5 @@ fun approveReserva(db: FirebaseFirestore, id: String) {
 }
 
 fun rejectReserva(db: FirebaseFirestore, id: String) {
-    db.collection("reservas").document(id).update("estado", "RECHAZADA")
+    rechazarReservaYLiberarCupos(db, id)
 }

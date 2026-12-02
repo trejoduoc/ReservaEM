@@ -1,5 +1,7 @@
 # 🎖️ Proyecto: Gestión de Reservas Escuela Militar
 
+> **Documento histórico:** este estado corresponde a una etapa anterior y sus pendientes no reflejan la versión Android actual. Para el estado vigente y las brechas frente a Parcial 4 y 5, consulta `README.md` y `ficha-tecnica-mejoras.md`.
+
 ## 🛠️ Estado Técnico actual
 - **Arquitectura:** Jetpack Compose (Modern UI) + MVVM.
 - **Paquete:** `com.sebatrejo.reservaem`

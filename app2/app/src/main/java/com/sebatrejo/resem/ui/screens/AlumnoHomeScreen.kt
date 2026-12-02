@@ -8,6 +8,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,32 +27,29 @@ fun AlumnoHomeScreen(
     authViewModel: AuthViewModel,
     onRecintoSelected: (Recinto) -> Unit,
     onViewMyReservations: () -> Unit,
-    onLogout: () -> Unit
+    onOpenMessages: () -> Unit,
+    onOpenChatbot: () -> Unit,
+    onOpenWeather: () -> Unit,
+    onLogout: () -> Unit,
+    themeMode: String,
+    onThemeModeSelected: (String) -> Unit
 ) {
-    val recintos = listOf(
-        Recinto(id = "1", nombre = "Cancha de Fútbol 1", descripcion = "Césped sintético"),
-        Recinto(id = "2", nombre = "Cancha de Fútbol 2", descripcion = "Césped sintético"),
-        Recinto(id = "3", nombre = "Gimnasio Principal", descripcion = "Multiuso / Básquetbol"),
-        Recinto(id = "4", nombre = "Cancha de Tenis 1", descripcion = "Arcilla"),
-        Recinto(id = "5", nombre = "Cancha de Tenis 2", descripcion = "Arcilla"),
-        Recinto(id = "6", nombre = "Piscina Olímpica", descripcion = "50 metros"),
-        Recinto(id = "7", nombre = "Piscina Semi-olímpica", descripcion = "25 metros"),
-        Recinto(id = "8", nombre = "Sala de Musculación", descripcion = "Pesas y Máquinas"),
-        Recinto(id = "9", nombre = "Cancha de Vóleibol", descripcion = "Interior"),
-        Recinto(id = "10", nombre = "Trote Exterior", descripcion = "Circuito perimetral"),
-        Recinto(id = "11", nombre = "Sala de Yoga/Pilates", descripcion = "Espacio zen"),
-        Recinto(id = "12", nombre = "Cancha de Handball", descripcion = "Interior"),
-        Recinto(id = "13", nombre = "Zona de Calistenia", descripcion = "Barras exteriores"),
-        Recinto(id = "14", nombre = "Sala de Boxeo", descripcion = "Sacos y ring")
-    )
+    val recintos = com.sebatrejo.resem.data.RECINTOS_EJEMPLO
+    var showSettings by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Reserva de Recintos", fontWeight = FontWeight.Bold) },
+                title = { Text("Inicio", fontWeight = FontWeight.Bold) },
                 actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Configuración")
+                    }
+                    IconButton(onClick = onOpenChatbot) {
+                        Icon(Icons.Default.Info, contentDescription = "Ayuda para reservar")
+                    }
                     IconButton(onClick = onLogout) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar Sesión")
+                        Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar sesión")
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -56,13 +57,6 @@ fun AlumnoHomeScreen(
                 )
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onViewMyReservations,
-                icon = { Icon(Icons.Default.List, contentDescription = null) },
-                text = { Text("Mis Reservas") }
-            )
-        }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -72,69 +66,136 @@ fun AlumnoHomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Text(
-                    text = "¡Hola! Selecciona un recinto:",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Column(modifier = Modifier.padding(22.dp)) {
+                        Text(
+                            text = "¡Hola, ${authViewModel.currentUserName.ifBlank { "alumno" }}!",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Encuentra tu espacio, elige un horario y solicita tu reserva.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "14 recintos · estados y cupos por bloque",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        TextButton(
+                            onClick = onOpenWeather,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text("☁")
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Consultar clima para planificar")
+                        }
+                    }
+                }
+            }
+            item {
+                Column(modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
+                    Text("Espacios deportivos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Elige un recinto para revisar sus horarios", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             items(recintos) { recinto ->
                 RecintoCard(recinto = recinto, onClick = { onRecintoSelected(recinto) })
             }
         }
     }
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Configuración") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tema de la aplicación", style = MaterialTheme.typography.titleSmall)
+                    listOf("LIGHT" to "Claro", "DARK" to "Oscuro", "SYSTEM" to "Según el dispositivo").forEach { (value, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { onThemeModeSelected(value) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = themeMode == value,
+                                onClick = { onThemeModeSelected(value) }
+                            )
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettings = false }) { Text("Listo") }
+            }
+        )
+    }
 }
 
 @Composable
 fun RecintoCard(recinto: Recinto, onClick: () -> Unit) {
-    val icon = when {
-        recinto.nombre.contains("Fútbol", ignoreCase = true) -> Icons.Default.Place // Fallback seguro
-        recinto.nombre.contains("Tenis", ignoreCase = true) -> Icons.Default.Place
-        recinto.nombre.contains("Piscina", ignoreCase = true) -> Icons.Default.Place
-        else -> Icons.Default.Place
-    }
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(
-            modifier = Modifier
-                .padding(20.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                modifier = Modifier.size(50.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primary
+        Column(modifier = Modifier.padding(12.dp)) {
+            CourtIllustration(
+                name = recinto.nombre,
+                modifier = Modifier.fillMaxWidth().height(132.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = recinto.nombre,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = recinto.descripcion,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val estadoColor = when (recinto.estado) {
+                        com.sebatrejo.resem.data.ESTADO_DISPONIBLE -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                    Text(
+                        text = when (recinto.estado) {
+                            com.sebatrejo.resem.data.ESTADO_DISPONIBLE -> "Disponible · ${recinto.cuposTotales} cupos por bloque"
+                            com.sebatrejo.resem.data.ESTADO_MANTENCION -> "En mantención · reservas pausadas"
+                            else -> "No disponible · reservas pausadas"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = estadoColor,
+                        modifier = Modifier.padding(top = 5.dp)
                     )
                 }
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text(
-                    text = recinto.nombre,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = recinto.descripcion,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Icon(Icons.Default.ArrowForward, contentDescription = "Ver horarios", tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
