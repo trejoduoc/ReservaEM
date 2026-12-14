@@ -29,20 +29,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import com.sebatrejo.resem.data.BLOQUES_HORARIO
 import com.sebatrejo.resem.data.EstadoDisponibilidadDia
 import com.sebatrejo.resem.data.ESTADO_DISPONIBLE
 import com.sebatrejo.resem.data.ESTADO_NO_DISPONIBLE
-import com.sebatrejo.resem.data.ReservaCupo
-import com.sebatrejo.resem.data.mapearRecintoFirestore
 import com.sebatrejo.resem.data.bloqueEsFuturo
-import com.sebatrejo.resem.data.calcularDisponibilidadDia
-import com.sebatrejo.resem.data.cuposDisponibles
-import com.sebatrejo.resem.data.crearReservaConCupos
 import com.sebatrejo.resem.data.esReservaActiva
 import com.sebatrejo.resem.data.intervalosDeBloque
+import com.sebatrejo.resem.data.reservations.CrearReservaApiRequest
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
+import kotlinx.coroutines.launch
+import retrofit2.HttpException
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -53,8 +50,6 @@ fun ReservaFormScreen(
     recintoId: String,
     onReservationComplete: () -> Unit
 ) {
-    val db = FirebaseFirestore.getInstance()
-    val auth = FirebaseAuth.getInstance()
 
     var fecha by remember { mutableStateOf<String?>(null) }
     var fechaStr by remember { mutableStateOf<String?>(null) }
@@ -62,44 +57,41 @@ fun ReservaFormScreen(
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var successMessage by remember { mutableStateOf<String?>(null) }
-    var reservasFecha by remember { mutableStateOf<List<ReservaCupo>>(emptyList()) }
+    var cuposPorBloque by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var disponibilidadPorFecha by remember { mutableStateOf<Map<String, Map<String, Int>>>(emptyMap()) }
     var monthAvailability by remember { mutableStateOf<Map<String, EstadoDisponibilidadDia>>(emptyMap()) }
     var calendarLoading by remember { mutableStateOf(true) }
     var calendarError by remember { mutableStateOf(false) }
-    var calendarRequestId by remember { mutableIntStateOf(0) }
     var calendarRefreshVersion by remember { mutableIntStateOf(0) }
     var visibleMonthMillis by remember { mutableStateOf(startOfMonthMillis()) }
     var reservaPendienteExistente by remember { mutableStateOf(false) }
     var estadoRecinto by remember { mutableStateOf(ESTADO_NO_DISPONIBLE) }
     var capacidadRecinto by remember { mutableIntStateOf(8) }
+    val scope = rememberCoroutineScope()
 
     val monthDateKeys = remember(visibleMonthMillis) { calendarDateKeys(visibleMonthMillis) }
     val visibleMonth = remember(visibleMonthMillis) {
         Calendar.getInstance().apply { timeInMillis = visibleMonthMillis }
     }
 
-    DisposableEffect(db, recintoId) {
-        val registration = db.collection("recintos").document(recintoId)
-            .addSnapshotListener { document, error ->
-                if (error != null) {
-                    estadoRecinto = ESTADO_NO_DISPONIBLE
-                    errorMessage = error.localizedMessage ?: "No se pudo consultar la condición del recinto."
-                } else {
-                    val recinto = document?.takeIf { it.exists() }
-                        ?.let { mapearRecintoFirestore(it.id, it.data.orEmpty()) }
-                    estadoRecinto = recinto?.estado ?: ESTADO_NO_DISPONIBLE
-                    capacidadRecinto = recinto?.cuposTotales ?: 8
-                }
-            }
-        onDispose { registration.remove() }
+    LaunchedEffect(recintoId) {
+        try {
+            val api = ReservationsApiFactory.createOrNull()
+                ?: error("No se pudo configurar la conexión con el servidor.")
+            val recinto = api.recintos().firstOrNull { it.id == recintoId }
+            estadoRecinto = recinto?.estado ?: ESTADO_NO_DISPONIBLE
+            capacidadRecinto = recinto?.cuposTotales ?: 8
+        } catch (error: Exception) {
+            estadoRecinto = ESTADO_NO_DISPONIBLE
+            errorMessage = error.localizedMessage ?: "No se pudo consultar la condición del recinto."
+        }
     }
 
     LaunchedEffect(recintoId, visibleMonthMillis, capacidadRecinto, estadoRecinto, calendarRefreshVersion) {
-        val requestId = calendarRequestId + 1
-        calendarRequestId = requestId
         calendarLoading = true
         calendarError = false
         monthAvailability = emptyMap()
+        disponibilidadPorFecha = emptyMap()
 
         if (estadoRecinto != ESTADO_DISPONIBLE) {
             monthAvailability = monthDateKeys.associateWith { EstadoDisponibilidadDia.CERRADO }
@@ -107,95 +99,47 @@ fun ReservaFormScreen(
             return@LaunchedEffect
         }
 
-        val reservationsByDate = mutableMapOf<String, MutableList<ReservaCupo>>()
-        var queryFailed = false
-        val chunks = monthDateKeys.chunked(30)
-        var remainingChunks = chunks.size
-
-        chunks.forEach { dateChunk ->
-            db.collection("reservas")
-                .whereEqualTo("recintoId", recintoId)
-                .whereIn("fecha", dateChunk)
-                .get()
-                .addOnSuccessListener { documents ->
-                    if (requestId != calendarRequestId) return@addOnSuccessListener
-                    documents.documents.forEach { document ->
-                        val date = document.getString("fecha") ?: return@forEach
-                        val hour = document.getString("hora") ?: return@forEach
-                        reservationsByDate.getOrPut(date) { mutableListOf() }
-                            .add(ReservaCupo(hour, document.getString("estado") ?: ""))
-                    }
-                    remainingChunks--
-                    if (remainingChunks == 0) {
-                        calendarLoading = false
-                        if (queryFailed) {
-                            calendarError = true
-                        } else {
-                            monthAvailability = monthDateKeys.associateWith { date ->
-                                calcularDisponibilidadDia(
-                                    fecha = date,
-                                    capacidad = capacidadRecinto,
-                                    reservas = reservationsByDate[date].orEmpty(),
-                                    estadoRecinto = estadoRecinto
-                                )
-                            }
-                        }
-                    }
+        try {
+            val api = ReservationsApiFactory.createOrNull()
+                ?: error("No se pudo configurar la conexión con el servidor.")
+            val days = api.disponibilidad(recintoId, monthDateKeys)
+            disponibilidadPorFecha = days.associate { it.fecha to it.cuposPorBloque }
+            monthAvailability = days.associate { dia ->
+                dia.fecha to when (dia.estado) {
+                    "DISPONIBLE" -> EstadoDisponibilidadDia.DISPONIBLE
+                    "PARCIAL" -> EstadoDisponibilidadDia.PARCIAL
+                    "COMPLETO" -> EstadoDisponibilidadDia.COMPLETO
+                    "CERRADO" -> EstadoDisponibilidadDia.CERRADO
+                    else -> EstadoDisponibilidadDia.SIN_HORARIOS
                 }
-                .addOnFailureListener {
-                    if (requestId != calendarRequestId) return@addOnFailureListener
-                    queryFailed = true
-                    remainingChunks--
-                    if (remainingChunks == 0) {
-                        calendarLoading = false
-                        calendarError = true
-                    }
-                }
+            }
+        } catch (_: Exception) {
+            calendarError = true
+        } finally {
+            calendarLoading = false
         }
     }
 
-    // Cargar solicitudes activas del día; los horarios superpuestos comparten los mismos cupos.
-    LaunchedEffect(fecha) {
-        reservasFecha = emptyList()
-        if (fecha != null) {
-            db.collection("reservas")
-                .whereEqualTo("recintoId", recintoId)
-                .whereEqualTo("fecha", fecha)
-                .get()
-                .addOnSuccessListener { documents ->
-                    reservasFecha = documents.mapNotNull { document ->
-                        val hora = document.getString("hora") ?: return@mapNotNull null
-                        ReservaCupo(hora, document.getString("estado") ?: "")
+    LaunchedEffect(fecha, bloqueSeleccionado, calendarRefreshVersion) {
+        val selectedDate = fecha ?: return@LaunchedEffect
+        cuposPorBloque = disponibilidadPorFecha[selectedDate].orEmpty()
+        reservaPendienteExistente = false
+        val seleccion = bloqueSeleccionado ?: return@LaunchedEffect
+        try {
+            val api = ReservationsApiFactory.createOrNull()
+                ?: error("No se pudo configurar la conexión con el servidor.")
+            val disponibilidad = api.disponibilidad(recintoId, listOf(selectedDate)).firstOrNull()
+            cuposPorBloque = disponibilidad?.cuposPorBloque.orEmpty()
+            disponibilidadPorFecha = disponibilidadPorFecha + (selectedDate to cuposPorBloque)
+            val seleccionados = intervalosDeBloque(seleccion)
+            reservaPendienteExistente = api.listar().any { reserva ->
+                esReservaActiva(reserva.estado) && reserva.fecha == selectedDate &&
+                    reserva.recintoId == recintoId && intervalosDeBloque(reserva.hora).any { existente ->
+                        seleccionados.any { elegido -> existente.first < elegido.second && elegido.first < existente.second }
                     }
-                }
-                .addOnFailureListener {
-                    reservasFecha = emptyList()
-                    errorMessage = "No se pudo consultar la disponibilidad. Revisa tu conexión."
-                }
-        }
-    }
-
-    // Verificar si el usuario ya tiene una reserva pendiente para este recinto y fecha
-    LaunchedEffect(fecha, bloqueSeleccionado) {
-        if (fecha != null && bloqueSeleccionado != null) {
-            val userId = auth.currentUser?.uid ?: ""
-            db.collection("reservas")
-                .whereEqualTo("usuarioId", userId)
-                .whereEqualTo("recintoId", recintoId)
-                .whereEqualTo("fecha", fecha)
-                .whereEqualTo("estado", "PENDIENTE")
-                .get()
-                .addOnSuccessListener { docs ->
-                    val seleccion = bloqueSeleccionado.orEmpty()
-                    reservaPendienteExistente = docs.documents.any { document ->
-                        val horaExistente = document.getString("hora") ?: return@any false
-                        val existentes = intervalosDeBloque(horaExistente)
-                        val seleccionados = intervalosDeBloque(seleccion)
-                        esReservaActiva(document.getString("estado") ?: "") && existentes.any { existente ->
-                            seleccionados.any { elegido -> existente.first < elegido.second && elegido.first < existente.second }
-                        }
-                    }
-                }
+            }
+        } catch (error: Exception) {
+            errorMessage = error.localizedMessage ?: "No se pudo consultar la disponibilidad."
         }
     }
 
@@ -208,7 +152,8 @@ fun ReservaFormScreen(
         fecha = null
         fechaStr = null
         bloqueSeleccionado = null
-        reservasFecha = emptyList()
+        cuposPorBloque = emptyMap()
+        reservaPendienteExistente = false
         errorMessage = null
     }
 
@@ -482,7 +427,7 @@ fun ReservaFormScreen(
             }
 
             items(BLOQUES_HORARIO) { bloque ->
-                val cuposRestantes = cuposDisponibles(bloque, capacidadRecinto, reservasFecha)
+                val cuposRestantes = cuposPorBloque[bloque] ?: 0
                 val estaReservado = cuposRestantes == 0
                 val recintoHabilitado = estadoRecinto == ESTADO_DISPONIBLE
                 val horarioFuturo = bloqueEsFuturo(fecha, bloque)
@@ -581,48 +526,23 @@ fun ReservaFormScreen(
 
                                 val fechaReserva = fecha.orEmpty()
                                 val bloqueReserva = bloqueSeleccionado.orEmpty()
-                                val userId = auth.currentUser?.uid ?: ""
-                                val userDocRef = db.collection("users").document(userId)
-
-                                userDocRef.get().addOnSuccessListener { doc ->
-                                    val userNombre = doc.getString("nombre") ?: doc.getString("name") ?: "Usuario"
-                                    val userCorreo = doc.getString("correo") ?: doc.getString("email") ?: auth.currentUser?.email ?: ""
-
-                                    val reserva = mapOf(
-                                        "recintoId" to recintoId,
-                                        "recintoNombre" to recintoNombre,
-                                        "fecha" to fechaReserva,
-                                        "hora" to bloqueReserva,
-                                        "estado" to "PENDIENTE",
-                                        "usuarioId" to userId,
-                                        "usuarioNombre" to userNombre,
-                                        "usuarioCorreo" to userCorreo,
-                                        "timestamp" to com.google.firebase.Timestamp.now()
-                                    )
-
-                                    crearReservaConCupos(
-                                        db = db,
-                                        datosReserva = reserva,
-                                        recintoId = recintoId,
-                                        fecha = fechaReserva,
-                                        bloque = bloqueReserva,
-                                        capacidad = capacidadRecinto,
-                                        reservasExistentes = reservasFecha
-                                    ) { error ->
-                                        isSubmitting = false
-                                        if (error == null) {
-                                            successMessage = "¡Solicitud enviada! Tu reserva está pendiente de aprobación."
-                                            bloqueSeleccionado = null
-                                            fecha = null
-                                            fechaStr = null
-                                            onReservationComplete()
+                                scope.launch {
+                                    try {
+                                        val api = ReservationsApiFactory.createOrNull()
+                                            ?: error("No se pudo configurar la conexión con el servidor.")
+                                        api.crear(CrearReservaApiRequest(recintoId, fechaReserva, bloqueReserva))
+                                        successMessage = "¡Solicitud enviada! Tu reserva está pendiente de aprobación."
+                                        onReservationComplete()
+                                    } catch (error: Exception) {
+                                        errorMessage = if (error is HttpException && error.code() == 409) {
+                                            "Ese horario acaba de completar sus cupos. Actualiza la disponibilidad y elige otro bloque."
                                         } else {
-                                            errorMessage = error
+                                            error.localizedMessage ?: "No se pudo enviar la solicitud."
                                         }
+                                        calendarRefreshVersion++
+                                    } finally {
+                                        isSubmitting = false
                                     }
-                                }.addOnFailureListener { error ->
-                                    isSubmitting = false
-                                    errorMessage = "No se pudo validar tu cuenta: ${error.message}"
                                 }
                             } else if (estadoRecinto != ESTADO_DISPONIBLE) {
                                 errorMessage = "Este recinto no está disponible para reservas."

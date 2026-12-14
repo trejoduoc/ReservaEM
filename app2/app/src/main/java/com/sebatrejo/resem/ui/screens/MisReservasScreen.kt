@@ -22,12 +22,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.sebatrejo.resem.data.ReservaItem
-import com.sebatrejo.resem.data.eliminarReservaYLiberarCupos
 import com.sebatrejo.resem.data.reservaPermiteChat
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
+import com.sebatrejo.resem.data.reservations.toItem
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,41 +37,31 @@ fun MisReservasScreen(
     onBack: () -> Unit,
     onOpenInbox: (String) -> Unit
 ) {
-    val db = FirebaseFirestore.getInstance()
-    val currentUserId = authViewModel.currentUserId.ifBlank { "anonymous" }
-
     var misReservas by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var refreshVersion by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableIntStateOf(0) } // 0=Todas, 1=Pendientes, 2=Aprobadas, 3=Rechazadas
     var solicitudAEliminar by remember { mutableStateOf<ReservaItem?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val filters = listOf("Todas", "Pendientes", "Aprobadas", "Rechazadas")
 
-    LaunchedEffect(Unit) {
-        db.collection("reservas")
-            .whereEqualTo("usuarioId", currentUserId)
-            .orderBy("timestamp", Query.Direction.DESCENDING)
-            .addSnapshotListener { value, error ->
-                if (error != null) {
-                    isLoading = false
-                    return@addSnapshotListener
-                }
-
-                misReservas = value?.documents?.map { doc ->
-                    ReservaItem(
-                        id = doc.id,
-                        recintoNombre = doc.getString("recintoNombre") ?: "Desconocido",
-                        fecha = doc.getString("fecha") ?: "Sin fecha",
-                        hora = doc.getString("hora") ?: "Sin hora",
-                        estado = doc.getString("estado") ?: "PENDIENTE",
-                        usuarioNombre = doc.getString("usuarioNombre") ?: "",
-                        usuarioCorreo = doc.getString("usuarioCorreo") ?: ""
-                    )
-                } ?: emptyList()
+    LaunchedEffect(refreshVersion) {
+        while (true) {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                misReservas = api.listar().map { it.toItem() }
+                actionMessage = null
+            } catch (error: Exception) {
+                actionMessage = error.localizedMessage ?: "No se pudieron cargar tus reservas."
+            } finally {
                 isLoading = false
             }
+            delay(20_000)
+        }
     }
 
     // selectedFilter: 0=Todas, 1=Pendientes, 2=Aprobadas, 3=Rechazadas
@@ -205,13 +196,18 @@ fun MisReservasScreen(
                 Button(onClick = {
                     isDeleting = true
                     actionMessage = null
-                    eliminarReservaYLiberarCupos(db, reserva.id, currentUserId) { error ->
-                        isDeleting = false
-                        if (error == null) {
+                    scope.launch {
+                        try {
+                            val api = ReservationsApiFactory.createOrNull()
+                                ?: error("No se pudo configurar la conexión con el servidor.")
+                            api.eliminar(reserva.id)
                             actionMessage = "Solicitud eliminada y cupos liberados."
                             solicitudAEliminar = null
-                        } else {
-                            actionMessage = "Error al eliminar: $error"
+                            refreshVersion++
+                        } catch (error: Exception) {
+                            actionMessage = "Error al eliminar: ${error.localizedMessage ?: "revisa la conexión"}"
+                        } finally {
+                            isDeleting = false
                         }
                     }
                 }, enabled = !isDeleting) {

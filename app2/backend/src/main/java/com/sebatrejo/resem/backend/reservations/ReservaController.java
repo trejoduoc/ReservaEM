@@ -3,6 +3,7 @@ package com.sebatrejo.resem.backend.reservations;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -35,33 +36,63 @@ public class ReservaController {
     }
 
     @GetMapping("/reservas")
-    public List<ReservaResponse> listar(@RequestParam(required = false) String usuarioId) {
-        return service.listar(usuarioId);
+    public List<ReservaResponse> listar(Authentication authentication) {
+        return service.listar(usuarioId(authentication), puedeLeerTodas(authentication));
     }
 
     @GetMapping("/reservas/{id}")
-    public ReservaResponse obtener(@PathVariable String id) {
-        return service.obtener(id);
+    public ReservaResponse obtener(@PathVariable String id, Authentication authentication) {
+        return service.obtener(id, usuarioId(authentication), puedeLeerTodas(authentication));
     }
 
     @PostMapping("/reservas")
-    public ResponseEntity<ReservaResponse> crear(@Valid @RequestBody ReservaRequest request) {
-        ReservaResponse creada = service.crear(request);
+    public ResponseEntity<ReservaResponse> crear(
+            @Valid @RequestBody ReservaRequest request,
+            Authentication authentication
+    ) {
+        if (!tieneRol(authentication, "ALUMNO")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Solo un alumno puede crear una reserva."
+            );
+        }
+        ReservaResponse creada = service.crear(request, usuarioId(authentication));
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
     }
 
     @PutMapping("/reservas/{id}/estado")
     public ReservaResponse actualizarEstado(
             @PathVariable String id,
-            @Valid @RequestBody ActualizarEstadoRequest request
+            @Valid @RequestBody ActualizarEstadoRequest request,
+            Authentication authentication
     ) {
+        if (!esAdmin(authentication)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Solo administración puede resolver solicitudes.");
+        }
         return service.actualizarEstado(id, request.estado());
     }
 
     @DeleteMapping("/reservas/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable String id) {
-        service.eliminar(id);
+    public ResponseEntity<Void> eliminar(@PathVariable String id, Authentication authentication) {
+        service.eliminar(id, usuarioId(authentication), esAdmin(authentication));
         return ResponseEntity.noContent().build();
+    }
+
+    private String usuarioId(Authentication authentication) {
+        return authentication.getName();
+    }
+
+    private boolean esAdmin(Authentication authentication) {
+        return tieneRol(authentication, "ADMIN");
+    }
+
+    private boolean puedeLeerTodas(Authentication authentication) {
+        return esAdmin(authentication) || tieneRol(authentication, "SUPERVISOR");
+    }
+
+    private boolean tieneRol(Authentication authentication, String rol) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + rol));
     }
 }
 

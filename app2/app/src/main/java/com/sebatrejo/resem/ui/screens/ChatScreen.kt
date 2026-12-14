@@ -1,5 +1,7 @@
 package com.sebatrejo.resem.ui.screens
 
+/*
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -417,5 +419,32 @@ private fun EmptyChatState(modifier: Modifier = Modifier) {
             Text("Aún no hay conversaciones", fontWeight = FontWeight.SemiBold)
             Text("Cuando recibas un mensaje, aparecerá aquí.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+*/
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
+
+@Composable
+fun ChatScreen(authViewModel: AuthViewModel, onBack: () -> Unit) {
+    var solicitudSeleccionada by remember { mutableStateOf<String?>(null) }
+    val solicitudId = solicitudSeleccionada
+    if (solicitudId == null) {
+        ReservationChatsScreen(
+            authViewModel = authViewModel,
+            onBack = onBack,
+            onOpenReservation = { solicitudSeleccionada = it }
+        )
+    } else {
+        SolicitudInboxScreen(
+            solicitudId = solicitudId,
+            authViewModel = authViewModel,
+            onBack = { solicitudSeleccionada = null }
+        )
     }
 }

@@ -3,37 +3,37 @@ package com.sebatrejo.resem.data
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class RecintoFirestoreMappingTest {
+class RecintoStateNormalizationTest {
     @Test
-    fun mapsFirestoreMaintenanceAndUnavailableStates() {
+    fun keepsMaintenanceAndUnavailableStates() {
         assertEquals(
             ESTADO_MANTENCION,
-            mapearRecintoFirestore("1", mapOf("estado" to "MANTENCION")).estado
+            normalizarEstadoRecinto("MANTENCION")
         )
         assertEquals(
             ESTADO_NO_DISPONIBLE,
-            mapearRecintoFirestore("2", mapOf("estado" to "NO_DISPONIBLE")).estado
+            normalizarEstadoRecinto("NO_DISPONIBLE")
         )
     }
 
     @Test
-    fun normalizesHumanReadableFirestoreStates() {
+    fun normalizesHumanReadableVenueStates() {
         assertEquals(
             ESTADO_MANTENCION,
-            mapearRecintoFirestore("1", mapOf("estado" to "Mantención")).estado
+            normalizarEstadoRecinto("Mantención")
         )
         assertEquals(
             ESTADO_NO_DISPONIBLE,
-            mapearRecintoFirestore("2", mapOf("estado" to "No disponible")).estado
+            normalizarEstadoRecinto("No disponible")
         )
     }
 
     @Test
     fun missingOrUnknownStateIsNotMarkedAvailable() {
-        assertEquals(ESTADO_NO_DISPONIBLE, mapearRecintoFirestore("1", emptyMap()).estado)
+        assertEquals(ESTADO_NO_DISPONIBLE, normalizarEstadoRecinto(null))
         assertEquals(
             ESTADO_NO_DISPONIBLE,
-            mapearRecintoFirestore("2", mapOf("estado" to "estado-invalido")).estado
+            normalizarEstadoRecinto("estado-invalido")
         )
     }
 }

@@ -23,11 +23,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.sebatrejo.resem.data.ReservaItem
-import com.sebatrejo.resem.data.rechazarReservaYLiberarCupos
+import com.sebatrejo.resem.data.reservaPermiteChat
+import com.sebatrejo.resem.data.reservations.ActualizarEstadoReservaApiRequest
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
+import com.sebatrejo.resem.data.reservations.toItem
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,9 +41,11 @@ fun AdminHomeScreen(
     onLogout: () -> Unit = {},
     showTopBar: Boolean = true
 ) {
-    val db = FirebaseFirestore.getInstance()
     var selectedTab by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var refreshVersion by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
 
     // Tres listas: pendientes, aprobadas, rechazadas
     var reservasPendientes by remember { mutableStateOf<List<ReservaItem>>(emptyList()) }
@@ -49,33 +54,36 @@ fun AdminHomeScreen(
 
     val tabs = listOf("Pendientes", "Aprobadas", "Rechazadas")
 
-    // Escuchar todas las reservas en tiempo real
-    LaunchedEffect(Unit) {
-        db.collection("reservas")
-            .orderBy("timestamp", Query.Direction.DESCENDING)
-            .addSnapshotListener { value, error ->
-                if (error != null) {
-                    isLoading = false
-                    return@addSnapshotListener
-                }
-
-                val allReservas = value?.documents?.map { doc ->
-                    ReservaItem(
-                        id = doc.id,
-                        recintoNombre = doc.getString("recintoNombre") ?: "Desconocido",
-                        fecha = doc.getString("fecha") ?: "Sin fecha",
-                        hora = doc.getString("hora") ?: "Sin hora",
-                        estado = doc.getString("estado") ?: "PENDIENTE",
-                        usuarioNombre = doc.getString("usuarioNombre") ?: "Usuario",
-                        usuarioCorreo = doc.getString("usuarioCorreo") ?: "Sin correo"
-                    )
-                } ?: emptyList()
-
+    LaunchedEffect(refreshVersion) {
+        while (true) {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                val allReservas = api.listar().map { it.toItem() }
                 reservasPendientes = allReservas.filter { it.estado == "PENDIENTE" }
                 reservasAprobadas = allReservas.filter { it.estado == "APROBADA" }
                 reservasRechazadas = allReservas.filter { it.estado == "RECHAZADA" }
+                loadError = null
+            } catch (error: Exception) {
+                loadError = error.localizedMessage ?: "No se pudieron cargar las solicitudes."
+            } finally {
                 isLoading = false
             }
+            delay(30_000)
+        }
+    }
+
+    fun actualizarEstado(id: String, estado: String) {
+        scope.launch {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                api.actualizarEstado(id, ActualizarEstadoReservaApiRequest(estado))
+                refreshVersion++
+            } catch (error: Exception) {
+                loadError = error.localizedMessage ?: "No se pudo actualizar la solicitud."
+            }
+        }
     }
 
     val currentReservas = when (selectedTab) {
@@ -147,6 +155,10 @@ fun AdminHomeScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
+            } else if (loadError != null) {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text(loadError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                }
             } else if (currentReservas.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -181,8 +193,8 @@ fun AdminHomeScreen(
                                 AdminReservaCard(
                                     reserva = reserva,
                                     showActions = true,
-                                    onApprove = { approveReserva(db, reserva.id) },
-                                    onReject = { rejectReserva(db, reserva.id) },
+                                    onApprove = { actualizarEstado(reserva.id, "APROBADA") },
+                                    onReject = { actualizarEstado(reserva.id, "RECHAZADA") },
                                     onOpenInbox = { onOpenReservationInbox(reserva.id) }
                                 )
                             }
@@ -213,6 +225,7 @@ fun AdminReservaCard(
     onReject: () -> Unit,
     onOpenInbox: () -> Unit
 ) {
+    val chatDisponible = reservaPermiteChat(reserva.estado, reserva.fecha, reserva.hora)
     val statusColor = when (reserva.estado) {
         "APROBADA" -> Color(0xFF4CAF50)
         "RECHAZADA" -> Color.Red
@@ -262,11 +275,12 @@ fun AdminReservaCard(
                 }
             }
 
-            // Botones de acción (solo para pendientes)
-            OutlinedButton(onClick = onOpenInbox, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Abrir bandeja de esta solicitud")
+            if (chatDisponible) {
+                OutlinedButton(onClick = onOpenInbox, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Abrir chat de esta solicitud")
+                }
             }
 
             AnimatedVisibility(
@@ -305,11 +319,4 @@ fun AdminReservaCard(
     }
 }
 
-// Funciones de actualización en Firestore
-fun approveReserva(db: FirebaseFirestore, id: String) {
-    db.collection("reservas").document(id).update("estado", "APROBADA")
-}
 
-fun rejectReserva(db: FirebaseFirestore, id: String) {
-    rechazarReservaYLiberarCupos(db, id)
-}

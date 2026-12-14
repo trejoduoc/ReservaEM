@@ -1,6 +1,5 @@
 package com.sebatrejo.resem.data
 
-import com.google.firebase.Timestamp
 import java.util.Locale
 
 data class User(
@@ -15,7 +14,8 @@ data class Recinto(
     val nombre: String = "",
     val descripcion: String = "",
     val estado: String = ESTADO_DISPONIBLE,
-    val cuposTotales: Int = 8
+    val cuposTotales: Int = 8,
+    val encargadoId: String? = null
 )
 
 data class Reserva(
@@ -28,7 +28,7 @@ data class Reserva(
     val fecha: String = "",
     val hora: String = "",
     val estado: String = "PENDIENTE",
-    val timestamp: Timestamp? = null
+    val timestamp: String? = null
 )
 
 data class ReservaItem(
@@ -45,17 +45,6 @@ data class ReservaItem(
 const val ESTADO_DISPONIBLE = "DISPONIBLE"
 const val ESTADO_MANTENCION = "MANTENCION"
 const val ESTADO_NO_DISPONIBLE = "NO_DISPONIBLE"
-
-fun mapearRecintoFirestore(id: String, data: Map<String, Any?>): Recinto {
-    val cupos = (data["cuposTotales"] as? Number)?.toInt() ?: 8
-    return Recinto(
-        id = id,
-        nombre = data["nombre"] as? String ?: "Cancha sin nombre",
-        descripcion = data["descripcion"] as? String ?: "",
-        estado = normalizarEstadoRecinto(data["estado"] as? String),
-        cuposTotales = cupos.coerceAtLeast(1)
-    )
-}
 
 fun normalizarEstadoRecinto(estado: String?): String {
     val normalized = estado

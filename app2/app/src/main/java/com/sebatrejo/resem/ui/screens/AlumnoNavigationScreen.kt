@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -31,8 +32,13 @@ fun AlumnoNavigationScreen(
     themeMode: String,
     onThemeModeSelected: (String) -> Unit
 ) {
-    val labels = listOf("Inicio", "Reservas", "Mensajes")
-    val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.Default.Email)
+    val labels = listOf("Inicio", "Reservas", "Mensajes", "Perfil")
+    val icons = listOf(
+        Icons.Default.Home,
+        Icons.Default.DateRange,
+        Icons.Default.Email,
+        Icons.Default.AccountCircle
+    )
 
     Scaffold(
         bottomBar = {
@@ -67,6 +73,8 @@ fun AlumnoNavigationScreen(
                     onBack = { onTabSelected(0) },
                     onOpenInbox = onOpenReservationInbox
                 )
+
+                3 -> ProfileScreen(authViewModel)
 
                 else -> ReservationChatsScreen(
                     authViewModel = authViewModel,

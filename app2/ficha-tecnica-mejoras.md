@@ -7,7 +7,9 @@
 **Paquete Android:** `com.sebatrejo.resem`
 **Fecha de actualización de la ficha:** 2 de diciembre de 2026
 
-> Esta ficha complementa la información inicial del proyecto y describe las mejoras incorporadas en la versión Android actual. La ficha `PROYECTO_ESTADO.md` del directorio de documentación corresponde a una etapa anterior del desarrollo.
+> Esta ficha conserva detalles de una versión anterior y no representa el estado actual. La arquitectura vigente se describe en `README.md`, `PROYECTO_ESTADO.md` y `../PROYECTO_DETALLE_TECNICO.md`.
+
+> **Aviso de vigencia:** el contenido técnico siguiente corresponde a la arquitectura anterior basada en Firebase/Firestore, y se conserva solo como registro histórico de mejoras. No uses sus instrucciones ni afirmaciones de integración como estado actual; consulta `README.md` para la arquitectura Spring Boot/JWT/SQLite vigente.
 
 ## 1. Objetivo de las mejoras
 
@@ -115,25 +117,25 @@ Mejorar la experiencia de solicitud y administración de espacios deportivos, ha
 - Retrofit/OkHttp se usa para la API de clima; el cliente adicional de reservas está preparado pero no consume el CRUD desde la interfaz.
 - Los recintos de ejemplo y sus capacidades no reemplazan la configuración real de documentos en Firestore.
 - El APK entregado es de depuración para pruebas/instalación manual. Para publicación se requiere una compilación `release`, firma de distribución y validación adicional.
-- Las pruebas unitarias existentes pasan, pero no se ha medido ni demostrado el 80 % de cobertura exigido en la pauta.
+- Las pruebas JVM actuales incluyen 79 Android y 33 backend; `:androidLogicCoverage` mide 19 clases Android `ViewModel`/`Repository` con 98,44 % de líneas y 91,14 % de ramas. El agregado global no alcanza 80 % y se informa por separado.
 - La integración de calendario entrega un borrador al calendario del dispositivo; no se presenta como sincronización automática ni conexión directa con Google Calendar.
 
-## 8. Texto breve para incorporar al informe
+## 8. Resumen técnico actual para el informe
 
-ReSEM es una aplicación Android de gestión de reservas deportivas desarrollada con Kotlin y Jetpack Compose. El flujo vigente autentica usuarios con Firebase Authentication y utiliza Cloud Firestore para consultar recintos, registrar solicitudes, administrar estados y controlar cupos mediante transacciones, considerando horarios superpuestos. La aplicación incorpora navegación diferenciada para alumno y administración, mensajería asociada a solicitudes vigentes, un asistente local basado en reglas, calendario de disponibilidad y una sección meteorológica que consume Open-Meteo mediante Retrofit. Como avance adicional se implementó un microservicio de demostración en Spring Boot con CRUD REST y persistencia H2 local, junto con un cliente Android Retrofit/OkHttp configurable. Este backend permanece separado de las reservas de Firestore: las pantallas todavía no lo consumen, H2 no se comparte entre computadores y el servicio no cuenta con autenticación ni autorización para datos reales. Las pruebas unitarias y compilaciones reportadas finalizan correctamente, pero aún debe medirse la cobertura exigida del 80 %, validar la app con Firebase y sus reglas de seguridad, integrar de forma segura el backend si se usará para cumplir la pauta y generar un APK `release` firmado. Tampoco se debe presentar la API de demostración como integración completa ni subir credenciales o llaves privadas al repositorio.
+ReSEM es una aplicación Android nativa en Kotlin/Jetpack Compose que consume una API REST propia en Spring Boot mediante Retrofit/OkHttp. El backend administra autenticación BCrypt/JWT y cuatro roles (`ADMIN`, `ALUMNO`, `ENCARGADO_RECINTO`, `SUPERVISOR`); SQLite persiste recintos, asignaciones, reservas y mensajes en un volumen Docker, y Open-Meteo provee el clima. También hay perfil propio, selector local de galería y recuperación por correo opcional (SMTP desactivado por defecto). La documentación vigente es `docs/MATRIZ_CUMPLIMIENTO.md`, `docs/REPORTE_PRUEBAS.md` y `docs/PENDIENTES.md`, que distinguen verificación automatizada, visual y externa. Las cuentas demo requieren `DEMO_USERS_PASSWORD` en entorno permitido, sin una contraseña universal en el código.
 
-## 9. Esquema sugerido para diapositivas
+## 9. Esquema sugerido para presentar la versión vigente
 
-1. **Contexto y objetivo:** problema de coordinación de recintos deportivos y alcance de ReSEM.
-2. **Aplicación y flujos:** inicio de sesión/roles, selección de recinto, calendario, solicitud, seguimiento y administración.
-3. **Arquitectura real:** Kotlin/Compose y MVVM; Firebase Auth/Firestore para el flujo activo; Open-Meteo mediante Retrofit para clima.
-4. **Disponibilidad e integridad:** cupos, solapamiento horario, estados activos y transacciones de Firestore; aclarar que reglas de seguridad deben configurarse y verificarse.
-5. **Funciones complementarias:** mensajes por solicitud, asistente basado en reglas, tema claro/oscuro y preparación de evento de calendario.
-6. **Backend de demostración:** Spring Boot + endpoints CRUD + H2 local. Incluir una advertencia visible: todavía no está conectado a las pantallas y no comparte datos con Firestore.
-7. **Pruebas y estado frente a la pauta:** pruebas existentes y compilación; cobertura del 80 %, Firebase real/reglas, APK `release` firmado y evidencia Trello/GitHub aún por completar o acreditar.
-8. **Cierre y próximos pasos:** priorizar ejecución estable, integración backend segura con fuente oficial definida, cobertura medible y empaquetado firmado.
+1. **Problema y objetivo:** coordinar recintos deportivos y gestionar solicitudes de manera transparente.
+2. **Arquitectura:** Android Kotlin/Compose/MVVM → API REST Spring Boot → SQLite persistente en Docker; Open-Meteo para clima.
+3. **Autenticación y permisos:** BCrypt, JWT, registro público `ALUMNO` y cuatro roles autorizados por el servidor: `ADMIN`, `ALUMNO`, `ENCARGADO_RECINTO` y `SUPERVISOR`.
+4. **Demo de roles:** usar `admin`, `alumno`, `encargado` y `supervisor` con contraseña local configurada; las cuentas de prueba no son aptas para producción y no deben documentar su secreto.
+5. **Flujo vertical:** consultar disponibilidad, crear reserva, validar cupos en el servidor, aprobar/rechazar y ver el estado desde el cliente.
+6. **Funciones complementarias:** chat asociado a la reserva, asistente local, clima, tema y apertura del calendario.
+7. **Calidad y límites:** explicar que las pruebas instrumentadas recientes, SMTP real, rebuild Docker limpio, APK release firmado, HTTPS y validación visual de las nuevas pantallas aún están pendientes.
+8. **Cierre:** mostrar beneficios, límites de la demostración local y próximos pasos de validación.
 
-No afirmar en las diapositivas que la aplicación móvil realiza CRUD de reservas contra Spring Boot; actualmente el cliente Retrofit adicional no está conectado a la UI.
+ReSEM implementa cuatro roles. No presentar cuentas demo como seguras para producción ni como usuarios reales; el seed solo se habilita localmente/en evaluación, y el registro público sigue creando únicamente `ALUMNO`.
 
 ## 10. APK disponible y estado de firma
 

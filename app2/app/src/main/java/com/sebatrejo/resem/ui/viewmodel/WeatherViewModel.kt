@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sebatrejo.resem.data.weather.CurrentWeather
 import com.sebatrejo.resem.data.weather.WeatherRepository
+import com.sebatrejo.resem.data.weather.WeatherSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,7 @@ sealed interface WeatherUiState {
 }
 
 class WeatherViewModel(
-    private val repository: WeatherRepository = WeatherRepository()
+    private val repository: WeatherSource = WeatherRepository()
 ) : ViewModel() {
     private val _state = MutableStateFlow<WeatherUiState>(WeatherUiState.Loading)
     val state: StateFlow<WeatherUiState> = _state

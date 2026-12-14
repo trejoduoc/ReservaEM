@@ -1,6 +1,9 @@
 package com.sebatrejo.resem.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -14,44 +17,62 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.firebase.firestore.FirebaseFirestore
 import com.sebatrejo.resem.data.ESTADO_DISPONIBLE
 import com.sebatrejo.resem.data.ESTADO_MANTENCION
 import com.sebatrejo.resem.data.ESTADO_NO_DISPONIBLE
 import com.sebatrejo.resem.data.Recinto
-import com.sebatrejo.resem.data.mapearRecintoFirestore
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
+import com.sebatrejo.resem.data.reservations.ActualizarEstadoRecintoApiRequest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AdminCourtConditionScreen(modifier: Modifier = Modifier) {
-    val db = remember { FirebaseFirestore.getInstance() }
     var recintos by remember { mutableStateOf<List<Recinto>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var refreshVersion by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
 
-    DisposableEffect(db) {
-        val registration = db.collection("recintos").addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                loadError = error.localizedMessage ?: "No se pudo cargar la condición de las canchas."
-                isLoading = false
-            } else {
-                recintos = snapshot?.documents?.map { document ->
-                    mapearRecintoFirestore(document.id, document.data.orEmpty())
-                }?.sortedBy { it.nombre }.orEmpty()
+    LaunchedEffect(refreshVersion) {
+        while (true) {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                recintos = api.recintos().map { it.toRecinto() }
                 loadError = null
+            } catch (error: Exception) {
+                loadError = error.localizedMessage ?: "No se pudo cargar la condición de las canchas."
+            } finally {
                 isLoading = false
             }
+            delay(30_000)
         }
-        onDispose { registration.remove() }
+    }
+
+    fun actualizarEstado(recintoId: String, estado: String) {
+        scope.launch {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                api.actualizarEstadoRecinto(recintoId, ActualizarEstadoRecintoApiRequest(estado))
+                refreshVersion++
+            } catch (error: Exception) {
+                loadError = error.localizedMessage ?: "No se pudo actualizar el estado del recinto."
+            }
+        }
     }
 
     when {
@@ -63,7 +84,7 @@ fun AdminCourtConditionScreen(modifier: Modifier = Modifier) {
         }
         recintos.isEmpty() -> Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
-                "No hay canchas registradas en Firestore.",
+                "No hay recintos registrados en el servidor.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -81,14 +102,15 @@ fun AdminCourtConditionScreen(modifier: Modifier = Modifier) {
                 )
             }
             items(recintos, key = { it.id }) { recinto ->
-                CourtConditionCard(recinto)
+                CourtConditionCard(recinto, onStateChange = { estado -> actualizarEstado(recinto.id, estado) })
             }
         }
     }
 }
 
 @Composable
-private fun CourtConditionCard(recinto: Recinto) {
+private fun CourtConditionCard(recinto: Recinto, onStateChange: (String) -> Unit) {
+    var menuExpanded by remember(recinto.estado) { mutableStateOf(false) }
     val statusText = when (recinto.estado) {
         ESTADO_DISPONIBLE -> "Disponible"
         ESTADO_MANTENCION -> "En mantención"
@@ -143,6 +165,24 @@ private fun CourtConditionCard(recinto: Recinto) {
                     style = MaterialTheme.typography.labelMedium,
                     color = statusColor
                 )
+            }
+            Box {
+                TextButton(onClick = { menuExpanded = true }) { Text("Cambiar") }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    listOf(
+                        ESTADO_DISPONIBLE to "Disponible",
+                        ESTADO_MANTENCION to "En mantención",
+                        ESTADO_NO_DISPONIBLE to "No disponible"
+                    ).forEach { (estado, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                menuExpanded = false
+                                onStateChange(estado)
+                            }
+                        )
+                    }
+                }
             }
         }
     }

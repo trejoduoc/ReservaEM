@@ -16,6 +16,17 @@ local.properties
 app/google-services.json
 /backend/build/
 /backend/data/
+/buildSrc/build/
+*.db
+*.sqlite
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+.env
+.env.*
+!.env.example
 /backend/*service-account*.json
 /backend/*serviceAccount*.json
 *firebase-adminsdk*credential*.json

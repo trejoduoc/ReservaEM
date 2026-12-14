@@ -1,9 +1,13 @@
 package com.sebatrejo.resem.data.weather
 
+fun interface WeatherSource {
+    suspend fun getCurrentWeather(): CurrentWeather
+}
+
 class WeatherRepository(
     private val api: WeatherApi = WeatherApiFactory.create()
-) {
-    suspend fun getCurrentWeather(): CurrentWeather {
+) : WeatherSource {
+    override suspend fun getCurrentWeather(): CurrentWeather {
         val response = api.getCurrentWeather(
             latitude = -33.45,
             longitude = -70.66,

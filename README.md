@@ -1,76 +1,31 @@
-# 🎖️ Gestión de Reservas - Escuela Militar
+# ReSEM — Gestión de reservas deportivas
 
-Sistema de gestión de reservas deportivas desarrollado como proyecto final para la asignatura de Aplicaciones Móviles. La aplicación permite a los alumnos solicitar el uso de recintos deportivos y al administrador (Teniente) gestionar dichas solicitudes en tiempo real.
+Aplicación Android para solicitar y administrar reservas de recintos deportivos de la Escuela Militar. La carpeta vigente es `app2`: contiene la app Kotlin/Jetpack Compose y una API propia Spring Boot, protegida con JWT, que usa SQLite persistente en Docker.
 
-## 🚀 Características Principales
+## Funciones principales
 
-### 👤 Módulo del Alumno
-- **Autenticación Segura**: Acceso mediante correo electrónico y contraseña.
-- **Catálogo de Recintos**: Visualización de los 14 recintos deportivos disponibles con iconos dinámicos según la disciplina.
-- **Sistema de Reservas**: Formulario intuitivo para la selección de fecha y hora de uso.
-- **Seguimiento en Tiempo Real**: Sección de "Mis Reservas" donde el alumno puede monitorear si su solicitud está `PENDIENTE`, `APROBADA` o `RECHAZADA`.
+- Alumnos consultan recintos y disponibilidad, crean reservas, revisan su estado y conversan con administración por solicitud.
+- Administración puede actualizar el estado de recintos y aprobar o rechazar reservas.
+- El backend valida roles, propiedad de solicitudes, horarios y cupos; SQLite es la única fuente de verdad.
+- Open-Meteo entrega el pronóstico. La app también incluye ayuda local y preparación de eventos para el calendario del dispositivo.
 
-### 🎖️ Módulo del Administrador (Teniente)
-- **Panel de Gestión**: Vista centralizada de todas las solicitudes pendientes de aprobación.
-- **Control de Acceso**: Capacidad de aprobar o rechazar solicitudes con un solo clic.
-- **Sincronización Instantánea**: Actualización automática de la lista de solicitudes gracias a la tecnología de tiempo real de Firebase.
+La aplicación vigente ya no utiliza Firebase Authentication ni Firestore. No se migran automáticamente cuentas o datos históricos de Firebase.
 
----
+## Inicio rápido
 
-## 🛠️ Stack Tecnológico
+Abre `app2` como proyecto en Android Studio y consulta [`app2/README.md`](app2/README.md) para los requisitos, el arranque Docker, las cuentas de prueba, las pruebas y las limitaciones conocidas. El backend se ejecuta en `http://127.0.0.1:8080`. En esta configuración, el emulador se validó con `adb reverse tcp:8080 tcp:8080` y la app configurada con `http://127.0.0.1:8080/`; los pasos están en la guía de `app2`.
 
-### Frontend
-- **Lenguaje**: [Kotlin](https://kotlinlang.org/)
-- **UI Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) (UI Declarativa)
-- **Arquitectura**: [MVVM](https://developer.android.com/topic/architecture) (Model-View-ViewModel)
-- **Navegación**: Jetpack Navigation Component
+## Documentación
 
-### Backend (BaaS)
-- **Plataforma**: [Firebase](https://firebase.google.com/)
-- **Autenticación**: Firebase Auth (Email/Password)
-- **Base de Datos**: Cloud Firestore (NoSQL)
+- [`app2/README.md`](app2/README.md): guía para clonar, iniciar y probar la solución vigente.
+- [`app2/backend/README.md`](app2/backend/README.md): configuración y contrato REST del backend.
+- [`app2/PROYECTO_ESTADO.md`](app2/PROYECTO_ESTADO.md): implementación comprobada y trabajo pendiente.
+- [`app2/docs/ARQUITECTURA.md`](app2/docs/ARQUITECTURA.md) y [`app2/docs/ENDPOINTS_API.md`](app2/docs/ENDPOINTS_API.md): diagramas, componentes y contratos REST.
+- [`app2/docs/GUIA_DEMO.md`](app2/docs/GUIA_DEMO.md), [`app2/docs/GUIA_DEFENSA.md`](app2/docs/GUIA_DEFENSA.md), [`app2/docs/EVIDENCIAS.md`](app2/docs/EVIDENCIAS.md) y [`app2/docs/PENDIENTES.md`](app2/docs/PENDIENTES.md): demostración, estudio y pendientes reales.
+- [`app2/docs/MATRIZ_CUMPLIMIENTO.md`](app2/docs/MATRIZ_CUMPLIMIENTO.md) y [`app2/docs/REPORTE_PRUEBAS.md`](app2/docs/REPORTE_PRUEBAS.md): estados y resultados medidos.
+- [`PROYECTO_DETALLE_TECNICO.md`](PROYECTO_DETALLE_TECNICO.md): arquitectura y flujo técnico.
+- `app2/ficha-tecnica-mejoras.md`: archivo histórico de una versión anterior basada en Firebase; no es una guía de ejecución actual.
 
----
+## Colaboradores
 
-## 🏗️ Estructura del Proyecto
-
-```text
-com.sebatrejo.resem
-├── data/
-│   └── Models.kt          # Modelos de datos globales (User, Recinto, Reserva)
-├── ui/
-│   ├── screens/
-│   │   ├── LoginScreen.kt        # Interfaz de acceso y validación de roles
-│   │   ├── AlumnoHomeScreen.kt   # Catálogo de recintos y navegación
-│   │   ├── ReservaFormScreen.kt  # Formulario de solicitud de reserva
-│   │   ├── MisReservasScreen.kt   # Estado de reservas del alumno
-│   │   └── AdminHomeScreen.kt     # Panel de gestión del administrador
-│   ├── viewmodel/
-│   │   └── AuthViewModel.kt     # Lógica de negocio y gestión de sesión
-│   └── theme/                     # Configuración de colores y tipografía (Material 3)
-└── MainActivity.kt               # Orquestador de navegación y punto de entrada
-```
-
----
-
-## ⚙️ Configuración e Instalación
-
-1. **Clonar el repositorio**:
-   ```bash
-   git clone https://github.com/trejoduoc/ReservaEM.git
-   ```
-2. **Firebase**:
-   - Crear un proyecto en la consola de Firebase.
-   - Habilitar **Authentication** (Email/Password) y **Cloud Firestore**.
-   - Agregar una aplicación Android con el paquete `com.sebatrejo.resem`.
-   - Descargar el archivo `google-services.json` y colocarlo en la carpeta `app/`.
-3. **Ejecutar**:
-   - Abrir el proyecto en **Android Studio (Koala o superior)**.
-   - Sincronizar Gradle y ejecutar en un emulador con API 24 o superior.
-
----
-
-## 🎓 Colaboradores
 - Sebastian Trejo
-- Felipe Galdames
-- Leonard Hernandez

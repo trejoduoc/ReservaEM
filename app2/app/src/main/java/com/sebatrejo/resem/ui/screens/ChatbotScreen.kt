@@ -31,17 +31,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
-import com.google.firebase.firestore.FirebaseFirestore
-import com.sebatrejo.resem.data.RECINTOS_EJEMPLO
-import com.sebatrejo.resem.data.Recinto
-import com.sebatrejo.resem.data.ReservaCupo
-import com.sebatrejo.resem.data.responderConsultaReservas
+import com.sebatrejo.resem.data.responderConsultaDisponibilidad
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -49,13 +51,12 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatbotScreen(onBack: () -> Unit) {
-    val db = remember { FirebaseFirestore.getInstance() }
-    var recintos by remember { mutableStateOf(RECINTOS_EJEMPLO) }
     var fechaConsulta by remember { mutableStateOf(SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Calendar.getInstance().time)) }
     var isLoading by remember { mutableStateOf(false) }
     var answer by remember {
         mutableStateOf("¡Hola! Elige una pregunta frecuente para consultar disponibilidad, cupos cerca del mediodía o cómo agendar.")
     }
+    val scope = rememberCoroutineScope()
 
     val dateParts = fechaConsulta.split("/").mapNotNull { it.toIntOrNull() }
     val context = LocalContext.current
@@ -87,49 +88,26 @@ fun ChatbotScreen(onBack: () -> Unit) {
         val selectedDate = fechaConsulta
         isLoading = true
         answer = ""
-        db.collection("recintos").get().addOnSuccessListener { courtsSnapshot ->
-            val stored = courtsSnapshot.documents.associateBy { it.id }
-            val currentCourts = recintos.map { sample ->
-                val document = stored[sample.id] ?: return@map sample
-                sample.copy(
-                    estado = document.getString("estado") ?: sample.estado,
-                    cuposTotales = (document.getLong("cuposTotales")?.toInt() ?: sample.cuposTotales).coerceAtLeast(1)
-                )
+        scope.launch {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                val currentCourts = api.recintos().map { it.toRecinto() }
+                val availability = coroutineScope {
+                    currentCourts.map { court ->
+                        async {
+                            val day = api.disponibilidad(court.id, listOf(selectedDate)).firstOrNull()
+                            court.id to day?.cuposPorBloque.orEmpty()
+                        }
+                    }.awaitAll().toMap()
+                }
+                answer = responderConsultaDisponibilidad(text, currentCourts, availability, selectedDate)
+            } catch (error: Exception) {
+                answer = error.localizedMessage?.let { "No pude consultar la disponibilidad: $it" }
+                    ?: "No pude consultar la disponibilidad. Revisa la conexión con el servidor."
+            } finally {
+                isLoading = false
             }
-            recintos = currentCourts
-            db.collection("reservas")
-                .whereEqualTo("fecha", selectedDate)
-                .get()
-                .addOnSuccessListener { snapshot ->
-                    val reservations = snapshot.documents.mapNotNull { document ->
-                        val courtId = document.getString("recintoId") ?: return@mapNotNull null
-                        val time = document.getString("hora") ?: return@mapNotNull null
-                        courtId to ReservaCupo(time, document.getString("estado") ?: "")
-                    }.groupBy({ it.first }, { it.second })
-                    answer = responderConsultaReservas(text, currentCourts, reservations, selectedDate)
-                    isLoading = false
-                }
-                .addOnFailureListener {
-                    answer = "No pude consultar Firestore. Revisa tu conexión e inténtalo de nuevo."
-                    isLoading = false
-                }
-        }.addOnFailureListener {
-            db.collection("reservas")
-                .whereEqualTo("fecha", selectedDate)
-                .get()
-                .addOnSuccessListener { snapshot ->
-                    val reservations = snapshot.documents.mapNotNull { document ->
-                        val courtId = document.getString("recintoId") ?: return@mapNotNull null
-                        val time = document.getString("hora") ?: return@mapNotNull null
-                        courtId to ReservaCupo(time, document.getString("estado") ?: "")
-                    }.groupBy({ it.first }, { it.second })
-                    answer = responderConsultaReservas(text, recintos, reservations, selectedDate)
-                    isLoading = false
-                }
-                .addOnFailureListener {
-                    answer = "No pude consultar la disponibilidad. Revisa tu conexión e inténtalo de nuevo."
-                    isLoading = false
-                }
         }
     }
 

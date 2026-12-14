@@ -32,24 +32,23 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.Query
 import com.sebatrejo.resem.data.reservaPermiteChat
+import com.sebatrejo.resem.data.reservations.CrearMensajeApiRequest
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class SolicitudMessage(
     val id: String,
@@ -72,10 +71,8 @@ fun SolicitudInboxScreen(
     authViewModel: AuthViewModel,
     onBack: () -> Unit
 ) {
-    val db = remember { FirebaseFirestore.getInstance() }
     val currentUserId = authViewModel.currentUserId
     val isAdmin = authViewModel.userRole.value == "ADMIN"
-    val currentUserName = authViewModel.currentUserName.ifBlank { if (isAdmin) "Administración" else "Alumno" }
     var title by remember { mutableStateOf("Bandeja de la solicitud") }
     var solicitudAccess by remember { mutableStateOf<SolicitudChatAccess?>(null) }
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -85,6 +82,7 @@ fun SolicitudInboxScreen(
     var messages by remember { mutableStateOf<List<SolicitudMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -103,54 +101,43 @@ fun SolicitudInboxScreen(
     val accessError = when {
         solicitudAccess == null -> null
         !esParticipante -> "Solo el alumno solicitante y administración pueden leer este hilo."
-        !chatVigente -> "El chat solo está disponible para reservas pendientes o aprobadas dentro de la semana de disponibilidad y hasta el término del bloque."
+        !chatVigente -> "El chat está disponible para reservas pendientes o aprobadas hasta que termine el bloque reservado."
         else -> null
     }
 
-    DisposableEffect(solicitudId, currentUserId, isAdmin) {
-        val registration = db.collection("reservas").document(solicitudId)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null || !snapshot.exists()) {
-                    solicitudAccess = null
-                    errorMessage = "No se pudo encontrar esta solicitud."
-                    isLoading = false
-                } else {
-                    val ownerId = snapshot.getString("usuarioId") ?: ""
-                    val fecha = snapshot.getString("fecha") ?: ""
-                    val hora = snapshot.getString("hora") ?: ""
-                    val estado = snapshot.getString("estado") ?: ""
-                    solicitudAccess = SolicitudChatAccess(ownerId, fecha, hora, estado)
-                    title = "${snapshot.getString("recintoNombre") ?: "Reserva"} · $fecha"
-                    errorMessage = null
-                    isLoading = false
-                }
-            }
-        onDispose { registration.remove() }
+    LaunchedEffect(solicitudId) {
+        try {
+            val api = ReservationsApiFactory.createOrNull()
+                ?: error("No se pudo configurar la conexión con el servidor.")
+            val reserva = api.obtener(solicitudId)
+            solicitudAccess = SolicitudChatAccess(reserva.usuarioId, reserva.fecha, reserva.hora, reserva.estado)
+            title = "${reserva.recintoNombre} · ${reserva.fecha}"
+            errorMessage = null
+        } catch (error: Exception) {
+            solicitudAccess = null
+            errorMessage = error.localizedMessage ?: "No se pudo encontrar esta solicitud."
+        } finally {
+            isLoading = false
+        }
     }
 
-    DisposableEffect(solicitudId, isAuthorized) {
-        var registration: ListenerRegistration? = null
-        if (isAuthorized) {
-            registration = db.collection("reservas").document(solicitudId)
-                .collection("mensajes")
-                .orderBy("timestamp", Query.Direction.ASCENDING)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        errorMessage = "No se pudieron cargar los mensajes."
-                    } else {
-                        messages = snapshot?.documents?.map { document ->
-                            SolicitudMessage(
-                                id = document.id,
-                                senderId = document.getString("senderId") ?: "",
-                                senderName = document.getString("senderName") ?: "Usuario",
-                                body = document.getString("body") ?: ""
-                            )
-                        } ?: emptyList()
-                        errorMessage = null
-                    }
+    LaunchedEffect(solicitudId, isAuthorized) {
+        if (!isAuthorized) return@LaunchedEffect
+        while (true) {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                messages = api.mensajes(solicitudId).map { message ->
+                    SolicitudMessage(message.id, message.senderId, message.senderName, message.body)
                 }
+                errorMessage = null
+            } catch (error: Exception) {
+                errorMessage = error.localizedMessage ?: "No se pudieron cargar los mensajes."
+            } finally {
+                isLoading = false
+            }
+            delay(4_000)
         }
-        onDispose { registration?.remove() }
     }
 
     LaunchedEffect(messages.size) {
@@ -161,33 +148,18 @@ fun SolicitudInboxScreen(
         val body = draft.trim()
         if (!isAuthorized || body.isEmpty() || isSending || currentUserId.isBlank()) return
         isSending = true
-        val requestRef = db.collection("reservas").document(solicitudId)
-        val messageRef = requestRef.collection("mensajes").document()
-        val now = Timestamp.now()
-        db.runTransaction { transaction ->
-            val reservation = transaction.get(requestRef)
-            val ownerId = reservation.getString("usuarioId") ?: ""
-            val fecha = reservation.getString("fecha") ?: ""
-            val hora = reservation.getString("hora") ?: ""
-            val estado = reservation.getString("estado") ?: ""
-            check(reservation.exists() && (isAdmin || ownerId == currentUserId)) {
-                "No tienes acceso a esta reserva."
+        scope.launch {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                api.enviarMensaje(solicitudId, CrearMensajeApiRequest(body))
+                draft = ""
+                errorMessage = null
+            } catch (error: Exception) {
+                errorMessage = error.localizedMessage ?: "No se pudo enviar el mensaje. Inténtalo nuevamente."
+            } finally {
+                isSending = false
             }
-            check(reservaPermiteChat(estado, fecha, hora, System.currentTimeMillis())) {
-                "El chat de esta reserva ya no está disponible."
-            }
-            transaction.set(
-                messageRef,
-                mapOf("senderId" to currentUserId, "senderName" to currentUserName, "body" to body, "timestamp" to now)
-            )
-            transaction.update(requestRef, mapOf("ultimoMensaje" to body, "ultimaActualizacionMensajes" to now))
-            true
-        }.addOnSuccessListener {
-            draft = ""
-            isSending = false
-        }.addOnFailureListener { error ->
-            errorMessage = error.message ?: "No se pudo enviar el mensaje. Inténtalo nuevamente."
-            isSending = false
         }
     }
 

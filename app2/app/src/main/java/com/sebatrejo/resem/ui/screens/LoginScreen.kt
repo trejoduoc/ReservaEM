@@ -33,27 +33,36 @@ fun LoginScreen(
     themeMode: String,
     onThemeModeSelected: (String) -> Unit
 ) {
+    var nombre by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var isRegistering by remember { mutableStateOf(false) }
+    var isRecovering by remember { mutableStateOf(false) }
+    var recoveryMessage by remember { mutableStateOf<String?>(null) }
 
     fun validateInputs(): Boolean {
         validationError = null
-        if (email.isBlank()) {
-            validationError = "Por favor ingresa tu correo institucional."
+        if (isRegistering && nombre.isBlank()) {
+            validationError = "Ingresa tu nombre."
             return false
         }
-        if (!email.contains("@")) {
+        if (email.isBlank()) {
+            validationError = if (isRegistering || isRecovering) "Ingresa tu correo." else "Ingresa tu usuario o correo."
+            return false
+        }
+        if ((isRegistering || isRecovering) && !email.contains("@")) {
             validationError = "El correo debe tener un formato válido (ej: usuario@duocuc.cl)."
             return false
         }
+        if (isRecovering) return true
         if (password.isBlank()) {
             validationError = "Por favor ingresa tu contraseña."
             return false
         }
-        if (password.length < 6) {
-            validationError = "La contraseña debe tener al menos 6 caracteres."
+        if (password.length < if (isRegistering) 8 else 6) {
+            validationError = if (isRegistering) "La contraseña debe tener al menos 8 caracteres." else "La contraseña debe tener al menos 6 caracteres."
             return false
         }
         return true
@@ -102,52 +111,74 @@ fun LoginScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // Campo de correo
+        if (isRegistering) {
+            OutlinedTextField(
+                value = nombre,
+                onValueChange = { nombre = it; validationError = null },
+                label = { Text("Nombre completo") },
+                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        // Campo de correo o usuario
         OutlinedTextField(
             value = email,
             onValueChange = {
                 email = it
                 validationError = null
             },
-            label = { Text("Correo Institucional") },
+            label = {
+                Text(
+                    when {
+                        isRegistering -> "Correo Institucional"
+                        isRecovering -> "Correo registrado"
+                        else -> "Usuario o correo"
+                    }
+                )
+            },
             leadingIcon = {
                 Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(20.dp))
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            supportingText = {
-                AnimatedVisibility(visible = validationError != null && email.isNotBlank(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    Text(text = validationError ?: "", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                }
-            }
+            shape = MaterialTheme.shapes.medium
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Campo de contraseña
-        OutlinedTextField(
-            value = password,
-            onValueChange = {
-                password = it
-                validationError = null
-            },
-            label = { Text("Contraseña") },
-            leadingIcon = {
-                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
-            },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            supportingText = {
-                AnimatedVisibility(visible = validationError != null && password.isNotBlank(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    Text(text = validationError ?: "", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                }
-            }
-        )
+        if (!isRecovering) {
+            OutlinedTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    validationError = null
+                },
+                label = { Text("Contraseña") },
+                leadingIcon = {
+                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
+                },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium
+            )
+        }
 
-        // Error de autenticación de Firebase
+        validationError?.let { error ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = error,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Error de autenticación
         viewModel.authError.value?.let { error ->
             Spacer(modifier = Modifier.height(8.dp))
             AnimatedVisibility(visible = true, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
@@ -164,14 +195,31 @@ fun LoginScreen(
             }
         }
 
+        recoveryMessage?.let { message ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(message, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth())
+        }
+
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Botón de login
+        // Botón de autenticación
         Button(
             onClick = {
                 if (validateInputs()) {
-                    viewModel.login(email, password) { success ->
-                        if (success) onLoginSuccess(viewModel.userRole.value ?: "ALUMNO")
+                    if (isRecovering) {
+                        recoveryMessage = null
+                        viewModel.requestPasswordReset(email) { message ->
+                            recoveryMessage = message
+                        }
+                    } else {
+                        val authenticate: ((Boolean) -> Unit) -> Unit = if (isRegistering) {
+                            { onResult -> viewModel.register(nombre, email, password, onResult) }
+                        } else {
+                            { onResult -> viewModel.login(email, password, onResult) }
+                        }
+                        authenticate { success ->
+                            if (success) onLoginSuccess(viewModel.userRole.value ?: "ALUMNO")
+                        }
                     }
                 }
             },
@@ -187,13 +235,56 @@ fun LoginScreen(
             } else {
                 Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Iniciar Sesión", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        isRegistering -> "Crear cuenta"
+                        isRecovering -> "Solicitar enlace"
+                        else -> "Iniciar sesión"
+                    },
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (isRecovering) {
+            TextButton(onClick = {
+                isRecovering = false
+                recoveryMessage = null
+                validationError = null
+                viewModel.authError.value = null
+            }) {
+                Text("Volver a iniciar sesión")
+            }
+        } else {
+            TextButton(onClick = {
+                isRegistering = !isRegistering
+                recoveryMessage = null
+                validationError = null
+                viewModel.authError.value = null
+            }) {
+                Text(if (isRegistering) "Ya tengo cuenta · Iniciar sesión" else "¿No tienes cuenta? Regístrate")
+            }
+        }
+
+        if (!isRegistering && !isRecovering) {
+            TextButton(onClick = {
+                isRecovering = true
+                recoveryMessage = null
+                validationError = null
+                viewModel.authError.value = null
+            }) {
+                Text("¿Olvidaste tu contraseña?")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Acceso restringido a personal autorizado",
+            text = when {
+                isRegistering -> "Las cuentas nuevas se crean con rol alumno"
+                isRecovering -> "Si el correo existe, recibirás un enlace de recuperación"
+                else -> "Acceso para alumnos y administración"
+            },
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         )

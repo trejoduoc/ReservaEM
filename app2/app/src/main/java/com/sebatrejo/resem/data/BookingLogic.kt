@@ -163,6 +163,79 @@ fun responderConsultaReservas(
     }
 }
 
+fun responderConsultaDisponibilidad(
+    consulta: String,
+    recintos: List<Recinto>,
+    cuposPorRecinto: Map<String, Map<String, Int>>,
+    fechaConsulta: String? = null,
+    ahoraMillis: Long = System.currentTimeMillis()
+): String {
+    val texto = normalizar(consulta)
+    if (texto.isBlank()) return "Pregúntame por canchas disponibles, cupos o un horario para reservar."
+    if (listOf("ayuda", "como reservar", "como puedo", "como agendar", "pasos para").any { it in texto }) {
+        return "Para agendar, elige una cancha, selecciona una fecha y un bloque disponible. Cada reserva ocupa 1 cupo y puedes revisar la bandeja de esa solicitud para hablar con administración."
+    }
+
+    val recintosMencionados = recintos.filter { normalizar(it.nombre) in texto }
+    val candidatos = if (recintosMencionados.isNotEmpty()) recintosMencionados else recintos
+    val bloquesMediodia = listOf("12:30 - 13:30", "12:00 - 13:00", "11:30 - 12:30", "13:00 - 14:00")
+    val consultaMediodia = "12" in texto || "mediodia" in texto || "cerca" in texto
+
+    if (consultaMediodia) {
+        val opcion = candidatos.asSequence()
+            .filter { it.estado == ESTADO_DISPONIBLE }
+            .flatMap { recinto ->
+                bloquesMediodia.asSequence().mapNotNull { bloque ->
+                    val cupos = cuposPorRecinto[recinto.id]?.get(bloque) ?: 0
+                    if (cupos > 0 && bloqueEsFuturo(fechaConsulta, bloque, ahoraMillis)) Triple(recinto, bloque, cupos) else null
+                }
+            }
+            .firstOrNull()
+        return opcion?.let { "Hay una ventana a las ${it.second} en ${it.first.nombre}: quedan ${it.third} cupos. Puedes seleccionarla en Reservar Recinto." }
+            ?: "No veo ventanas disponibles cerca de las 12:00 para esa fecha. Prueba otro día o una cancha diferente."
+    }
+
+    val consultaHorarios = listOf("horario", "horarios", "hora para", "agendar", "reservar").any { it in texto }
+    if (consultaHorarios) {
+        val opciones = candidatos.asSequence()
+            .filter { it.estado == ESTADO_DISPONIBLE }
+            .mapNotNull { recinto ->
+                val bloques = BLOQUES_HORARIO.filter { bloque ->
+                    bloqueEsFuturo(fechaConsulta, bloque, ahoraMillis) &&
+                        (cuposPorRecinto[recinto.id]?.get(bloque) ?: 0) > 0
+                }.take(5)
+                if (bloques.isEmpty()) null else "${recinto.nombre}: ${bloques.joinToString(", ")}"
+            }
+            .take(5)
+            .toList()
+        return if (opciones.isEmpty()) {
+            "No encontré bloques con cupos para esa fecha. Elige otra fecha o consulta por una cancha específica."
+        } else {
+            "Estos bloques tienen cupos para ${fechaConsulta ?: "la fecha seleccionada"}:\n${opciones.joinToString("\n") { "• $it" }}\n\nCada solicitud ocupa 1 cupo."
+        }
+    }
+
+    val consultaDisponibilidad = listOf("cancha", "canchas", "recinto", "recintos", "disponible", "disponibilidad", "cupo", "cupos")
+        .any { it in texto }
+    if (!consultaDisponibilidad) {
+        return "No entendí esa consulta. Puedo ayudarte con preguntas frecuentes sobre canchas disponibles, cupos cerca del mediodía o cómo agendar. Elige una opción."
+    }
+    val opciones = candidatos.mapNotNull { recinto ->
+        if (recinto.estado != ESTADO_DISPONIBLE) return@mapNotNull null
+        val primeraVentana = BLOQUES_HORARIO.firstNotNullOfOrNull { bloque ->
+            if (!bloqueEsFuturo(fechaConsulta, bloque, ahoraMillis)) return@firstNotNullOfOrNull null
+            val cupos = cuposPorRecinto[recinto.id]?.get(bloque) ?: 0
+            if (cupos > 0) bloque to cupos else null
+        }
+        primeraVentana?.let { (bloque, cupos) -> "${recinto.nombre}: $cupos cupos a las $bloque" }
+    }
+    return if (opciones.isEmpty()) {
+        "No encontré canchas con cupos disponibles para esa fecha. Prueba otra fecha o consulta por un horario específico."
+    } else {
+        "Canchas con cupos disponibles:\n${opciones.joinToString("\n") { "• $it" }}\n\nCada solicitud reserva un cupo."
+    }
+}
+
 fun bloqueEsFuturo(fecha: String?, bloque: String, ahoraMillis: Long = System.currentTimeMillis()): Boolean {
     if (fecha.isNullOrBlank()) return true
     val inicio = bloque.substringBefore(" - ")

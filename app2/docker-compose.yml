@@ -1,0 +1,35 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      TZ: America/Santiago
+      SPRING_DATASOURCE_URL: jdbc:sqlite:/data/resem.db
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.sqlite.JDBC
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.community.dialect.SQLiteDialect
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el entorno antes de iniciar Compose}
+      APP_ENV: ${APP_ENV:-production}
+      DEMO_USERS_ENABLED: ${DEMO_USERS_ENABLED:-false}
+      DEMO_USERS_PASSWORD: ${DEMO_USERS_PASSWORD:-}
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
+      PASSWORD_RESET_EMAIL_ENABLED: ${PASSWORD_RESET_EMAIL_ENABLED:-false}
+      PASSWORD_RESET_DEEP_LINK: ${PASSWORD_RESET_DEEP_LINK:-resem://password-reset}
+      PASSWORD_RESET_TOKEN_TTL_MS: ${PASSWORD_RESET_TOKEN_TTL_MS:-900000}
+    volumes:
+      - resem-data:/data
+    restart: unless-stopped
+
+volumes:
+  resem-data:

@@ -9,12 +9,13 @@ import java.util.Locale
 
 class BookingLogicTest {
     @Test
-    fun chatIsAvailableForPendingOrApprovedReservationsWithinTheNextWeek() {
+    fun chatIsAvailableForPendingOrApprovedReservationsMoreThanAWeekAhead() {
         val now = millis("02/12/2026 10:00")
 
-        assertTrue(reservaPermiteChat("PENDIENTE", "05/12/2026", "09:00 - 10:00", now))
-        assertTrue(reservaPermiteChat("APROBADA", "05/12/2026", "09:00 - 10:00", now))
-        assertFalse(reservaPermiteChat("APROBADA", "12/12/2026", "09:00 - 10:00", now))
+        assertTrue(reservaPermiteChat("PENDIENTE", "15/12/2026", "09:00 - 10:00", now))
+        assertTrue(reservaPermiteChat("APROBADA", "15/12/2026", "09:00 - 10:00", now))
+        assertTrue(reservaPermiteChat("APROBADA", "12/12/2026", "09:00 - 10:00", now))
+        assertTrue(reservaPermiteChat("PENDIENTE", "2026-12-15", "09:00 - 10:00", now))
     }
 
     @Test
@@ -113,6 +114,36 @@ class BookingLogicTest {
 
         assertTrue(answer.contains("Canchas con cupos disponibles"))
         assertTrue(answer.contains("Cancha de Fútbol 1"))
+    }
+
+    @Test
+    fun chatbotUsesServerAvailabilityAndShowsRemainingCupos() {
+        val court = Recinto("1", "Cancha de Fútbol 1", "Césped", cuposTotales = 12)
+        val availability = mapOf("1" to mapOf("12:30 - 13:30" to 3))
+        val answer = responderConsultaDisponibilidad(
+            "busca un horario cerca de las 12",
+            listOf(court),
+            availability,
+            fechaConsulta = "01/01/2099",
+            ahoraMillis = 0L
+        )
+
+        assertTrue(answer.contains("12:30 - 13:30"))
+        assertTrue(answer.contains("3 cupos"))
+    }
+
+    @Test
+    fun chatbotDoesNotSuggestSlotsWithNoServerAvailability() {
+        val court = Recinto("1", "Cancha de Fútbol 1", "Césped", cuposTotales = 12)
+        val answer = responderConsultaDisponibilidad(
+            "horarios para reservar",
+            listOf(court),
+            mapOf("1" to mapOf("12:30 - 13:30" to 0)),
+            fechaConsulta = "01/01/2099",
+            ahoraMillis = 0L
+        )
+
+        assertTrue(answer.contains("No encontré bloques con cupos"))
     }
 
     @Test

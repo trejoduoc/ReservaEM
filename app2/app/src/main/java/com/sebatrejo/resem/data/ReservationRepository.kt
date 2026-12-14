@@ -1,5 +1,6 @@
 package com.sebatrejo.resem.data
 
+/*
 import com.google.firebase.firestore.FirebaseFirestore
 
 fun crearReservaConCupos(
@@ -144,4 +145,16 @@ fun rechazarReservaYLiberarCupos(db: FirebaseFirestore, reservaId: String) {
         transaction.update(reservaRef, "estado", "RECHAZADA")
         true
     }
+}
+*/
+
+import com.sebatrejo.resem.data.reservations.CrearReservaApiRequest
+import com.sebatrejo.resem.data.reservations.ReservationsApi
+
+class ReservationRepository(private val api: ReservationsApi) {
+    suspend fun crear(request: CrearReservaApiRequest) = api.crear(request)
+
+    suspend fun listar() = api.listar()
+
+    suspend fun eliminar(id: String) = api.eliminar(id)
 }

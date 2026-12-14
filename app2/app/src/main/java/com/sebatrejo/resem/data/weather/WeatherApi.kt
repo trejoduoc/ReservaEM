@@ -19,9 +19,9 @@ interface WeatherApi {
 }
 
 object WeatherApiFactory {
-    fun create(): WeatherApi = Retrofit.Builder()
-        .baseUrl("https://api.open-meteo.com/")
-        .client(ApiHttpClient.client)
+    fun create(baseUrl: String = "https://api.open-meteo.com/"): WeatherApi = Retrofit.Builder()
+        .baseUrl(baseUrl)
+        .client(ApiHttpClient.publicClient)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
         .create(WeatherApi::class.java)

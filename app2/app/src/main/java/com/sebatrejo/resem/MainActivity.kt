@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,12 +29,21 @@ import com.sebatrejo.resem.ui.screens.ReservationChatsScreen
 import com.sebatrejo.resem.ui.screens.ChatbotScreen
 import com.sebatrejo.resem.ui.screens.SolicitudInboxScreen
 import com.sebatrejo.resem.ui.screens.WeatherScreen
+import com.sebatrejo.resem.ui.screens.EncargadoNavigationScreen
+import com.sebatrejo.resem.ui.screens.SupervisorNavigationScreen
+import com.sebatrejo.resem.ui.screens.ResetPasswordScreen
+import com.sebatrejo.resem.ui.navigation.roleDestination
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 import com.sebatrejo.resem.ui.theme.ResemTheme
+import com.sebatrejo.resem.data.network.SessionStore
 
 class MainActivity : ComponentActivity() {
+    private val pendingResetToken = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingResetToken.value = intent?.data?.getQueryParameter("token")
+        SessionStore.initialize(applicationContext)
         setContent {
             val preferences = remember { getSharedPreferences("resem_preferences", MODE_PRIVATE) }
             var themeMode by remember {
@@ -49,10 +59,30 @@ class MainActivity : ComponentActivity() {
             ResemTheme(darkTheme = useDarkTheme) {
             val navController = rememberNavController()
             val authViewModel: AuthViewModel = viewModel()
+            val startDestination = if (pendingResetToken.value != null) {
+                "reset_password"
+            } else if (authViewModel.isAuthenticated()) {
+                roleDestination(authViewModel.userRole.value) ?: run {
+                    authViewModel.logout()
+                    "login"
+                }
+            } else {
+                "login"
+            }
+
+            LaunchedEffect(authViewModel, navController) {
+                SessionStore.sessionExpired.collect {
+                    authViewModel.logout()
+                    navController.navigate("login") {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
 
             NavHost(
                 navController = navController,
-                startDestination = "login"
+                startDestination = startDestination
             ) {
                 composable("login") {
                     LoginScreen(
@@ -63,14 +93,28 @@ class MainActivity : ComponentActivity() {
                             preferences.edit().putString("theme_mode", selectedMode).apply()
                         },
                         onLoginSuccess = { role ->
-                            if (role == "ADMIN") {
-                                navController.navigate("admin_home") {
-                                    popUpTo("login") { inclusive = true }
-                                }
+                            val destination = roleDestination(role)
+                            if (destination == null) {
+                                authViewModel.logout()
                             } else {
-                                navController.navigate("alumno_home") {
+                                navController.navigate(destination) {
                                     popUpTo("login") { inclusive = true }
                                 }
+                            }
+                        }
+                    )
+                }
+
+                composable("reset_password") {
+                    ResetPasswordScreen(
+                        token = pendingResetToken.value.orEmpty(),
+                        authViewModel = authViewModel,
+                        onComplete = {
+                            pendingResetToken.value = null
+                            authViewModel.logout()
+                            navController.navigate("login") {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                                launchSingleTop = true
                             }
                         }
                     )
@@ -175,9 +219,44 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+
+                composable("encargado_home") {
+                    EncargadoNavigationScreen(
+                        authViewModel = authViewModel,
+                        onLogout = {
+                            authViewModel.logout()
+                            navController.navigate("login") {
+                                popUpTo("login") { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                composable("supervisor_home") {
+                    SupervisorNavigationScreen(
+                        authViewModel = authViewModel,
+                        onLogout = {
+                            authViewModel.logout()
+                            navController.navigate("login") {
+                                popUpTo("login") { inclusive = true }
+                            }
+                        }
+                    )
+                }
+            }
+            LaunchedEffect(pendingResetToken.value) {
+                if (pendingResetToken.value != null && navController.currentDestination?.route != "reset_password") {
+                    navController.navigate("reset_password") { launchSingleTop = true }
+                }
             }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingResetToken.value = intent.data?.getQueryParameter("token")
     }
 }
 

@@ -8,7 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,10 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.firestore.FirebaseFirestore
 import com.sebatrejo.resem.data.ESTADO_DISPONIBLE
 import com.sebatrejo.resem.data.Recinto
-import com.sebatrejo.resem.data.mapearRecintoFirestore
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
+import kotlinx.coroutines.delay
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,27 +38,25 @@ fun AlumnoHomeScreen(
     themeMode: String,
     onThemeModeSelected: (String) -> Unit
 ) {
-    val db = remember { FirebaseFirestore.getInstance() }
     var recintos by remember { mutableStateOf<List<Recinto>>(emptyList()) }
     var isLoadingRecintos by remember { mutableStateOf(true) }
     var recintosError by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
 
-    DisposableEffect(db) {
-        val registration = db.collection("recintos").addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                recintosError = error.localizedMessage ?: "No se pudieron cargar los recintos."
-                isLoadingRecintos = false
-            } else {
-                recintos = snapshot?.documents
-                    ?.map { document -> mapearRecintoFirestore(document.id, document.data.orEmpty()) }
-                    ?.sortedBy { it.nombre }
-                    .orEmpty()
+    LaunchedEffect(Unit) {
+        while (true) {
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                recintos = api.recintos().map { it.toRecinto() }
                 recintosError = null
+            } catch (error: Exception) {
+                recintosError = error.localizedMessage ?: "No se pudieron cargar los recintos."
+            } finally {
                 isLoadingRecintos = false
             }
+            delay(30_000)
         }
-        onDispose { registration.remove() }
     }
 
     Scaffold(
@@ -114,7 +112,7 @@ fun AlumnoHomeScreen(
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "Estados y cupos sincronizados en tiempo real",
+                                text = "Estados y cupos consultados al servidor",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 style = MaterialTheme.typography.labelLarge
@@ -136,7 +134,7 @@ fun AlumnoHomeScreen(
             item {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
                     Text("Espacios deportivos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Estados sincronizados desde Firestore", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Estados sincronizados desde el servidor", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (isLoadingRecintos) {
@@ -162,7 +160,7 @@ fun AlumnoHomeScreen(
             } else if (recintos.isEmpty()) {
                 item {
                     Text(
-                        "No hay recintos registrados en Firestore.",
+                        "No hay recintos registrados en el servidor.",
                         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

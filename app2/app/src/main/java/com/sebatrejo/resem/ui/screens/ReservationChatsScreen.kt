@@ -25,9 +25,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,16 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
-import com.sebatrejo.resem.data.reservaPermiteChat
-import com.sebatrejo.resem.data.reservaTieneMensajesExpirados
+import com.sebatrejo.resem.data.reservations.ReservationsApiFactory
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 import kotlinx.coroutines.delay
 
 private data class ReservaChat(
     val id: String,
-    val ownerId: String,
     val persona: String,
     val recinto: String,
     val fecha: String,
@@ -60,76 +56,39 @@ fun ReservationChatsScreen(
     onBack: () -> Unit,
     onOpenReservation: (String) -> Unit
 ) {
-    val db = remember { FirebaseFirestore.getInstance() }
-    val currentUserId = authViewModel.currentUserId
     val isAdmin = authViewModel.userRole.value == "ADMIN"
     var reservas by remember { mutableStateOf<List<ReservaChat>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    val limpiezaIntentada = remember { mutableSetOf<String>() }
+    var refreshVersion by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshVersion) {
         while (true) {
-            delay(30_000)
-            nowMillis = System.currentTimeMillis()
-        }
-    }
-
-    DisposableEffect(currentUserId, isAdmin) {
-        var registration: ListenerRegistration? = null
-        if (currentUserId.isBlank()) {
-            errorMessage = "Inicia sesión para consultar tus mensajes."
-            isLoading = false
-        } else {
-            val query = if (isAdmin) {
-                db.collection("reservas")
-            } else {
-                db.collection("reservas").whereEqualTo("usuarioId", currentUserId)
-            }
-            registration = query.addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    errorMessage = "No se pudieron cargar las conversaciones."
-                    isLoading = false
-                } else {
-                    val documentos = snapshot?.documents.orEmpty()
-                    val nuevasReservas = documentos.mapNotNull { document ->
-                        val ownerId = document.getString("usuarioId") ?: return@mapNotNull null
-                        val fecha = document.getString("fecha") ?: ""
-                        val hora = document.getString("hora") ?: ""
-                        val estado = document.getString("estado") ?: ""
-                        ReservaChat(
-                            id = document.id,
-                            ownerId = ownerId,
-                            persona = document.getString("usuarioNombre") ?: "Alumno",
-                            recinto = document.getString("recintoNombre") ?: "Reserva",
-                            fecha = fecha,
-                            hora = hora,
-                            estado = estado,
-                            ultimoMensaje = document.getString("ultimoMensaje").orEmpty()
-                        )
-                    }.sortedBy { it.fecha + it.hora }
-                    reservas = nuevasReservas
-                    errorMessage = null
-                    isLoading = false
+            try {
+                val api = ReservationsApiFactory.createOrNull()
+                    ?: error("No se pudo configurar la conexión con el servidor.")
+                reservas = api.conversaciones().map { chat ->
+                    ReservaChat(
+                        id = chat.id,
+                        persona = chat.usuarioNombre,
+                        recinto = chat.recintoNombre,
+                        fecha = chat.fecha,
+                        hora = chat.hora,
+                        estado = chat.estado,
+                        ultimoMensaje = chat.ultimoMensaje
+                    )
                 }
+                errorMessage = null
+            } catch (error: Exception) {
+                errorMessage = error.localizedMessage ?: "No se pudieron cargar las conversaciones."
+            } finally {
+                isLoading = false
             }
-        }
-        onDispose { registration?.remove() }
-    }
-
-    val chats = reservas.filter { chat ->
-        (isAdmin || chat.ownerId == currentUserId) &&
-            reservaPermiteChat(chat.estado, chat.fecha, chat.hora, nowMillis)
-    }
-
-    LaunchedEffect(reservas, nowMillis) {
-        reservas.forEach { reserva ->
-            if (reservaTieneMensajesExpirados(reserva.fecha, reserva.hora, nowMillis) && limpiezaIntentada.add(reserva.id)) {
-                eliminarMensajesExpirados(db, reserva.id)
-            }
+            delay(30_000)
         }
     }
+
+    val chats = reservas
 
     Scaffold(
         topBar = {
@@ -169,8 +128,8 @@ fun ReservationChatsScreen(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        if (isAdmin) "No hay reservas vigentes con chat disponible."
-                        else "No tienes chats disponibles. Aparecerán aquí cuando tengas una solicitud pendiente o aprobada dentro de la semana de disponibilidad.",
+                        if (isAdmin) "No hay reservas pendientes o aprobadas cuyo bloque aún no haya terminado."
+                        else "No tienes chats disponibles. Aparecerán aquí cuando tengas una solicitud pendiente o aprobada cuyo bloque aún no haya terminado.",
                         modifier = Modifier.padding(top = 12.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -207,15 +166,4 @@ fun ReservationChatsScreen(
             }
         }
     }
-}
-
-private fun eliminarMensajesExpirados(db: FirebaseFirestore, reservaId: String) {
-    db.collection("reservas").document(reservaId).collection("mensajes").get()
-        .addOnSuccessListener { snapshot ->
-            snapshot.documents.chunked(450).forEach { documentos ->
-                val batch = db.batch()
-                documentos.forEach { batch.delete(it.reference) }
-                batch.commit()
-            }
-        }
 }

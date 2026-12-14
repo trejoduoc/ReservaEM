@@ -15,7 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ExitToApp
@@ -58,11 +60,19 @@ fun AdminNavigationScreen(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
-    val labels = listOf("Inicio", "Canchas", "Solicitudes")
-    val icons = listOf(Icons.Default.Home, Icons.Default.Place, Icons.Default.DateRange)
+    val labels = listOf("Inicio", "Canchas", "Solicitudes", "Encargados", "Perfil")
+    val icons = listOf(
+        Icons.Default.Home,
+        Icons.Default.Place,
+        Icons.Default.DateRange,
+        Icons.Default.Person,
+        Icons.Default.AccountCircle
+    )
     val pageTitle = when (selectedTab) {
         1 -> "Condición de canchas"
         2 -> "Solicitudes"
+        3 -> "Encargados"
+        4 -> "Mi perfil"
         else -> "ADMIN"
     }
 
@@ -109,10 +119,13 @@ fun AdminNavigationScreen(
                     onLogout = onLogout,
                     showTopBar = false
                 )
+                3 -> AdminCourtAssignmentScreen()
+                4 -> ProfileScreen(authViewModel)
                 else -> AdminDashboardScreen(
                     name = authViewModel.currentUserName,
                     onOpenCourts = { selectedTab = 1 },
-                    onOpenRequests = { selectedTab = 2 }
+                    onOpenRequests = { selectedTab = 2 },
+                    onOpenAssignments = { selectedTab = 3 }
                 )
             }
         }
@@ -154,6 +167,7 @@ private fun AdminDashboardScreen(
     name: String,
     onOpenCourts: () -> Unit,
     onOpenRequests: () -> Unit,
+    onOpenAssignments: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -184,6 +198,12 @@ private fun AdminDashboardScreen(
             description = "Aprueba o rechaza reservas y consulta su historial.",
             icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
             onClick = onOpenRequests
+        )
+        AdminDashboardAction(
+            title = "Encargados",
+            description = "Asigna responsables a los recintos deportivos.",
+            icon = { Icon(Icons.Default.Person, contentDescription = null) },
+            onClick = onOpenAssignments
         )
         Spacer(modifier = Modifier.height(4.dp))
     }
