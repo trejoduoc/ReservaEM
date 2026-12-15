@@ -30,7 +30,7 @@ Abre `app2` como proyecto en Android Studio y consulta [`app2/README.md`](app2/R
 ## Integrantes y datos académicos
 
 - Sebastian Trejo
-- Felipe Galdmes
+- Felipe Galdames
 - Leonard Hernandez
 - Rodrigo Zúñiga
 
