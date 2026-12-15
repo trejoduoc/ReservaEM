@@ -27,6 +27,13 @@ Abre `app2` como proyecto en Android Studio y consulta [`app2/README.md`](app2/R
 - [`PROYECTO_DETALLE_TECNICO.md`](PROYECTO_DETALLE_TECNICO.md): arquitectura y flujo técnico.
 - [`app2/docs/historico/README.md`](app2/docs/historico/README.md): índice del material técnico legado Firebase/Firestore/H2; no es arquitectura ni guía de ejecución vigente.
 
-## Colaboradores
+## Integrantes y datos académicos
 
 - Sebastian Trejo
+- Felipe Galdmes
+- Leonard Hernandez
+- Rodrigo Zúñiga
+
+- **Docente:** Exequiel Molina
+- **Asignatura:** Desarrollo de Aplicaciones Móviles
+- **Sección:** 001D
