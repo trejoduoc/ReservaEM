@@ -67,7 +67,7 @@ La función está desactivada por defecto (`PASSWORD_RESET_EMAIL_ENABLED=false`)
 
 Desde `app2`, ejecuta `:backend:test` con Gradle (usa H2 en memoria para las pruebas). Para iniciar `:backend:bootRun` fuera de Compose define `JWT_SECRET` y configura `SPRING_DATASOURCE_URL`, el driver y el dialecto SQLite si necesitas una ruta persistente específica.
 
-La URL predeterminada de la app para el emulador es `http://10.0.2.2:8080/`; con el Compose de este proyecto se verificó el acceso mediante `adb reverse tcp:8080 tcp:8080` y `-PreservasApiBaseUrl=http://127.0.0.1:8080/` (consulta `../README.md`). El error actual `Error running 'app'` coincide con que ADB ve el Pixel `offline`; la compilación `assembleDebug` sí pasa. En `release` configura un endpoint HTTPS y el Gradle property `-PreservasApiBaseUrl=https://<host>/`.
+La URL predeterminada de la app para el emulador es `http://10.0.2.2:8080/`; se verificó login y perfil en el AVD Android Studio `Pixel_5` (`emulator-5554 device`) con esa URL. `adb reverse` y `-PreservasApiBaseUrl=http://127.0.0.1:8080/` son una ruta alternativa, no la configuración instalada actual; consulta `../docs/GUIA_EMULADOR.md`. En `release` se requiere un endpoint HTTPS real y el Gradle property `-PreservasApiBaseUrl=https://<host>/`; actualmente no existe ese endpoint y el release permanece bloqueado.
 
 ## Alcance y limitaciones
 

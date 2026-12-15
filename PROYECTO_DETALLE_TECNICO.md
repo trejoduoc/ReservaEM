@@ -1,6 +1,6 @@
 # Documentación técnica — ReSEM
 
-Este documento describe la arquitectura vigente de la aplicación de reservas deportivas. El código está en `app2`; su [`README`](app2/README.md) contiene el arranque paso a paso, cuentas de demostración y estado de validación.
+Esta ficha resume la arquitectura vigente de la aplicación de reservas deportivas. La ficha de entrega completa está en [`app2/docs/FICHA_TECNICA_FINAL.md`](app2/docs/FICHA_TECNICA_FINAL.md). El código está en `app2`; su [`README`](app2/README.md) contiene ejecución, cuentas de demostración y estado de validación.
 
 ## 1. Propósito
 
@@ -47,16 +47,16 @@ El encargado solo cambia disponibilidad/estado de recintos asignados; el supervi
 - `GET /api/v1/mensajes/conversaciones` y `/api/v1/reservas/{id}/mensajes`: bandejas y mensajes autorizados por reserva.
 - `GET /api/v1/health`: estado público de la API.
 
-La tabla de endpoints con métodos, permisos y ejemplos se mantiene en `app2/backend/README.md`.
+La tabla de endpoints con métodos, permisos y ejemplos se mantiene en `app2/docs/API_ENDPOINTS.md`.
 
 ## 6. Seguridad, ejecución y límites
 
 - Las contraseñas se almacenan como hashes BCrypt y los tokens son JWT firmados con un secreto externo al repositorio.
 - Las cuentas demo (`admin`, `alumno`, `alumno1`, `alumno2`, `alumno3`, `encargado`, `supervisor`) requieren `DEMO_USERS_ENABLED=true`, una `DEMO_USERS_PASSWORD` local de 8–72 caracteres (máximo 72 bytes UTF-8) y `APP_ENV` en `development`, `evaluation` o `test`; por defecto el entorno es `production` y rechaza el seed. No existe una contraseña universal en el código.
 - La recuperación por correo está desactivada por defecto. Con SMTP configurado, el token aleatorio se guarda como SHA-256, expira en 15 minutos, se consume una vez e invalida sesiones previas. La foto de perfil se guarda en almacenamiento privado local y no se envía al backend.
-- Docker Compose enlaza el puerto a `127.0.0.1:8080`. La URL Android predeterminada es `10.0.2.2`, pero la conexión comprobada en este entorno usa `adb reverse tcp:8080 tcp:8080` y la base `http://127.0.0.1:8080/`. SQLite con una instancia es adecuado para una demostración local, no para alta disponibilidad o exposición pública.
+- Docker Compose enlaza el puerto a `127.0.0.1:8080`; la ruta debug `http://10.0.2.2:8080/` se verificó desde el AVD Android Studio actual. SQLite con una instancia es adecuado para una demostración local, no para alta disponibilidad o exposición pública.
 - Open-Meteo es la única dependencia externa funcional documentada en el flujo actual.
 
 ## 7. Validación académica
 
-El 14/12/2026 pasaron 79/79 tests Android JVM y 33/33 backend; las cuatro instrumentadas son de una corrida previa porque ADB está `offline`. `:androidLogicCoverage` mide 19 clases Android `ViewModel`/`Repository` con 98,44 % de líneas (189/192) y 91,14 % de ramas (72/79). Android completo está en 17,33 %/20,75 %, backend en 91,64 %/72,68 % y el agregado en 29,27 %/27,47 %. Docker clean build, SMTP real, release firmado e instalación visual de las nuevas pantallas siguen pendientes. La EFT DSY1105 2025 fue confirmada como aplicable; los documentos específicos P4/P5 no se encontraron. Consulta `app2/docs/REPORTE_PRUEBAS.md` y `app2/docs/PENDIENTES.md` para el estado detallado.
+La corrida del 15/12/2026 registró 82/82 pruebas Android JVM, 39/39 backend y 4/4 instrumentadas en `emulator-5554`; el APK debug se verificó con `apksigner` e instaló. Docker volvió a `UP` tras reconstruir el backend y conservó el volumen; el usuario confirmó login/perfil y el acceso de Encargado/Supervisor. `:androidLogicCoverage` mide 19 clases Android `ViewModel`/`Repository` con 98,44 % de líneas y 91,14 % de ramas. `:coverageSummary` informa Android JVM 17,2 %/20,8 %, instrumentadas 7,4 %/4,6 %, backend 92,0 %/72,9 % y el agregado Android JVM+backend 29,7 %/28,3 % (líneas/ramas); el agregado global queda bajo 80 %. APK release, HTTPS y SMTP real siguen pendientes externos; faltan algunos recorridos visuales complementarios. La EFT DSY1105 2025 fue confirmada como aplicable; los documentos específicos P4/P5 no se encontraron. Consulta `app2/docs/REPORTE_PRUEBAS.md` y `app2/docs/PENDIENTES.md` para el estado detallado.

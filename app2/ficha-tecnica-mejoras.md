@@ -7,7 +7,7 @@
 **Paquete Android:** `com.sebatrejo.resem`
 **Fecha de actualización de la ficha:** 2 de diciembre de 2026
 
-> Esta ficha conserva detalles de una versión anterior y no representa el estado actual. La arquitectura vigente se describe en `README.md`, `PROYECTO_ESTADO.md` y `../PROYECTO_DETALLE_TECNICO.md`.
+> Esta ficha conserva detalles de una versión anterior y no representa el estado actual. Está identificada en `docs/historico/README.md`; consulta `docs/FICHA_TECNICA_FINAL.md` para la entrega vigente.
 
 > **Aviso de vigencia:** el contenido técnico siguiente corresponde a la arquitectura anterior basada en Firebase/Firestore, y se conserva solo como registro histórico de mejoras. No uses sus instrucciones ni afirmaciones de integración como estado actual; consulta `README.md` para la arquitectura Spring Boot/JWT/SQLite vigente.
 

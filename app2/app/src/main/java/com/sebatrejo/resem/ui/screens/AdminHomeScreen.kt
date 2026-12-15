@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sebatrejo.resem.data.ReservaItem
@@ -244,7 +245,13 @@ fun AdminReservaCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = reserva.recintoNombre, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(
+                        text = reserva.recintoNombre,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(text = "📅 ${reserva.fecha}", color = Color.Gray, fontSize = 14.sp)
                     Text(text = "🕐 ${reserva.hora}", color = Color.Gray, fontSize = 14.sp)
                 }
@@ -266,12 +273,26 @@ fun AdminReservaCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Gray)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = reserva.usuarioNombre, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = reserva.usuarioNombre,
+                        modifier = Modifier.weight(1f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Gray)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = reserva.usuarioCorreo, fontSize = 13.sp, color = Color.Gray)
+                    Text(
+                        text = reserva.usuarioCorreo,
+                        modifier = Modifier.weight(1f),
+                        fontSize = 13.sp,
+                        color = Color.Gray,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

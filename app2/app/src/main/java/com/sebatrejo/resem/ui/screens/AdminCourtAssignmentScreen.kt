@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sebatrejo.resem.data.Recinto
 import com.sebatrejo.resem.data.reservations.AsignarEncargadoApiRequest
@@ -87,10 +88,17 @@ fun AdminCourtAssignmentScreen(modifier: Modifier = Modifier) {
                 val encargadoActual = encargados.firstOrNull { it.id == recinto.encargadoId }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text(recinto.nombre, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            recinto.nombre,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             encargadoActual?.nombre ?: "Sin encargado asignado",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Box {
                             TextButton(onClick = { menuExpanded = true }) {
@@ -102,7 +110,9 @@ fun AdminCourtAssignmentScreen(modifier: Modifier = Modifier) {
                             ) {
                                 encargados.forEach { encargado ->
                                     DropdownMenuItem(
-                                        text = { Text(encargado.nombre) },
+                                        text = {
+                                            Text(encargado.nombre, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        },
                                         onClick = {
                                             menuExpanded = false
                                             scope.launch {

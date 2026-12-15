@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sebatrejo.resem.ui.viewmodel.AuthViewModel
 
@@ -79,7 +80,14 @@ fun AdminNavigationScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(pageTitle, fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        pageTitle,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
                         Icon(Icons.Default.Settings, contentDescription = "Configuración")
@@ -103,7 +111,9 @@ fun AdminNavigationScreen(
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
                         icon = { Icon(icons[index], contentDescription = label) },
-                        label = { Text(label) }
+                        label = {
+                            Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
                     )
                 }
             }
@@ -180,7 +190,9 @@ private fun AdminDashboardScreen(
         Text(
             text = "¡Hola, ${name.ifBlank { "administrador" }}!",
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = "Administra las solicitudes y consulta la condición actual de los recintos.",
@@ -228,9 +240,15 @@ private fun AdminDashboardAction(
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             icon()
-            Column {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

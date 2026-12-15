@@ -20,11 +20,12 @@ Abre `app2` como proyecto en Android Studio y consulta [`app2/README.md`](app2/R
 - [`app2/README.md`](app2/README.md): guía para clonar, iniciar y probar la solución vigente.
 - [`app2/backend/README.md`](app2/backend/README.md): configuración y contrato REST del backend.
 - [`app2/PROYECTO_ESTADO.md`](app2/PROYECTO_ESTADO.md): implementación comprobada y trabajo pendiente.
-- [`app2/docs/ARQUITECTURA.md`](app2/docs/ARQUITECTURA.md) y [`app2/docs/ENDPOINTS_API.md`](app2/docs/ENDPOINTS_API.md): diagramas, componentes y contratos REST.
-- [`app2/docs/GUIA_DEMO.md`](app2/docs/GUIA_DEMO.md), [`app2/docs/GUIA_DEFENSA.md`](app2/docs/GUIA_DEFENSA.md), [`app2/docs/EVIDENCIAS.md`](app2/docs/EVIDENCIAS.md) y [`app2/docs/PENDIENTES.md`](app2/docs/PENDIENTES.md): demostración, estudio y pendientes reales.
+- [`app2/docs/FICHA_TECNICA_FINAL.md`](app2/docs/FICHA_TECNICA_FINAL.md) y [`app2/docs/ARQUITECTURA.md`](app2/docs/ARQUITECTURA.md): ficha de entrega, diagramas, componentes y modelo de datos.
+- [`app2/docs/API_ENDPOINTS.md`](app2/docs/API_ENDPOINTS.md): contrato REST canónico; `ENDPOINTS_API.md` queda como enlace de compatibilidad.
+- [`app2/docs/GUIA_EJECUCION.md`](app2/docs/GUIA_EJECUCION.md), [`app2/docs/GUIA_EMULADOR.md`](app2/docs/GUIA_EMULADOR.md), [`app2/docs/MATRIZ_PERMISOS.md`](app2/docs/MATRIZ_PERMISOS.md), [`app2/docs/GUIA_DEMO.md`](app2/docs/GUIA_DEMO.md), [`app2/docs/GUIA_DEFENSA.md`](app2/docs/GUIA_DEFENSA.md), [`app2/docs/EVIDENCIAS.md`](app2/docs/EVIDENCIAS.md) y [`app2/docs/PENDIENTES.md`](app2/docs/PENDIENTES.md): ejecución, permisos, demostración y límites.
 - [`app2/docs/MATRIZ_CUMPLIMIENTO.md`](app2/docs/MATRIZ_CUMPLIMIENTO.md) y [`app2/docs/REPORTE_PRUEBAS.md`](app2/docs/REPORTE_PRUEBAS.md): estados y resultados medidos.
 - [`PROYECTO_DETALLE_TECNICO.md`](PROYECTO_DETALLE_TECNICO.md): arquitectura y flujo técnico.
-- `app2/ficha-tecnica-mejoras.md`: archivo histórico de una versión anterior basada en Firebase; no es una guía de ejecución actual.
+- [`app2/docs/historico/README.md`](app2/docs/historico/README.md): índice del material técnico legado Firebase/Firestore/H2; no es arquitectura ni guía de ejecución vigente.
 
 ## Colaboradores
 

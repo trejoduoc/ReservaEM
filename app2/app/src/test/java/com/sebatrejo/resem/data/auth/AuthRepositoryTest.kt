@@ -1,5 +1,8 @@
 package com.sebatrejo.resem.data.auth
 
+import android.content.SharedPreferences
+import com.sebatrejo.resem.data.network.ApiHttpClient
+import com.sebatrejo.resem.data.network.SessionStore
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -8,8 +11,45 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.lang.reflect.Proxy
 
 class AuthRepositoryTest {
+    @Test
+    fun profileRequestUsesSavedBearerToken() = runBlocking {
+        val preferencesField = Class.forName("com.sebatrejo.resem.data.network.SessionStore")
+            .getDeclaredField("preferences")
+            .apply { isAccessible = true }
+        val previousPreferences = preferencesField.get(SessionStore)
+        val preferences = Proxy.newProxyInstance(
+            SharedPreferences::class.java.classLoader,
+            arrayOf(SharedPreferences::class.java)
+        ) { _, method, arguments ->
+            if (method.name == "getString" && arguments?.get(0) == "access_token") "test-profile-token" else null
+        } as SharedPreferences
+        preferencesField.set(SessionStore, preferences)
+
+        try {
+            MockWebServer().use { server ->
+                server.start()
+                server.enqueue(MockResponse().setBody(userResponse("Perfil", "ALUMNO")))
+                val api = Retrofit.Builder()
+                    .baseUrl(server.url("/"))
+                    .client(ApiHttpClient.client)
+                    .addConverterFactory(GsonConverterFactory.create())
+                    .build()
+                    .create(AuthApi::class.java)
+
+                assertEquals("Perfil", RemoteAuthRepository { api }.profile().nombre)
+
+                val request = server.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("Bearer test-profile-token", request.getHeader("Authorization"))
+            }
+        } finally {
+            preferencesField.set(SessionStore, previousPreferences)
+        }
+    }
+
     @Test
     fun delegatesAuthenticationProfileAndPasswordRecoveryCalls() = runBlocking {
         MockWebServer().use { server ->

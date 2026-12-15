@@ -38,8 +38,7 @@ fun EncargadoNavigationScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        if (selectedTab == 1) "Mi perfil" else
-                            "Encargado · ${authViewModel.currentUserName.ifBlank { "Recintos" }}",
+                        if (selectedTab == 1) "Mi perfil" else "Recintos",
                         fontWeight = FontWeight.Bold
                     )
                 },

@@ -4,6 +4,8 @@
 
 La implementación actual es Android nativo en Kotlin/Jetpack Compose, una API REST Spring Boot y persistencia SQLite en el backend. Android consume la API con Retrofit/Gson y OkHttp; Open-Meteo usa un cliente HTTP público separado, sin reenviar el JWT. Firebase/Firestore no es fuente de datos vigente. La información de usuarios, reservas, mensajes, asignaciones y recintos se mantiene en SQLite; Docker Compose conserva el archivo bajo el volumen `resem-data`. Los cuatro roles son `ADMIN`, `ALUMNO`, `ENCARGADO_RECINTO` y `SUPERVISOR`.
 
+La integración debug se verificó en el AVD Android Studio existente `Pixel_5` (`emulator-5554 device`) con `http://10.0.2.2:8080/`; el usuario confirmó login y perfil después de reconstruir Docker. Esto acredita la ruta local del emulador, no un endpoint público ni una configuración release. APK release firmado, HTTPS y SMTP real continúan pendientes externos.
+
 ## Componentes y comunicación
 
 ```mermaid

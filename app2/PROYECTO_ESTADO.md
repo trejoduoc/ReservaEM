@@ -1,6 +1,6 @@
 # Estado del proyecto ReSEM
 
-**Versión vigente:** app Android en `app/` y backend Spring Boot en `backend/`. La guía principal es [`README.md`](README.md).
+**Actualizado:** 15 de diciembre de 2026. App Android en `app/` y backend Spring Boot en `backend/`; la guía principal es [`README.md`](README.md).
 
 ## Arquitectura
 
@@ -34,14 +34,18 @@ Se habilitan solo con `APP_ENV=development`, `evaluation` o `test`, `DEMO_USERS_
 
 Son cuentas locales de demostración y solo se habilitan de forma explícita en entornos permitidos; no deben usarse con datos reales ni en un servicio expuesto. Las contraseñas no se incluyen en la documentación versionada.
 
+En el volumen local actual también existen `encargado-demo@resem.local` (`ENCARGADO_RECINTO`) y `supervisor-demo@resem.local` (`SUPERVISOR`), creados con `scripts/seed-local-role-demo.ps1`; el usuario confirmó sus logins tras recrear el servicio. No son los alias del seed general, el seed quedó desactivado y sus claves no se publican.
+
 ## Verificación y brechas
 
-- Últimos resultados registrados (14/12/2026): 79/79 pruebas Android JVM y 33/33 backend; `assembleDebug` y `bootJar` reportados como correctos. Esta sesión no repitió pruebas ni builds; las cuatro instrumentadas corresponden a una corrida previa. Ver [`docs/REPORTE_PRUEBAS.md`](docs/REPORTE_PRUEBAS.md).
-- Docker respondió `UP` y se verificó que el volumen conserva datos tras reiniciar el contenedor en la validación previa. `docker compose config --quiet` pasó con la configuración de seed nueva, pero Docker Desktop no expone el pipe del motor para reconstruir/verificar la imagen en esta sesión; Gradle local reconstruyó y cargó `buildSrc`.
-- En sesiones anteriores se verificaron inicio de sesión en ambos roles, chat bidireccional, aprobación y rechazo. La validación visual e instrumentada actual queda pendiente hasta seleccionar desde Android Studio el emulador compacto solicitado; no usar el AVD Pixel 5 para esa verificación.
-- `:androidLogicCoverage` (14/12): 19 clases Android `ViewModel`/`Repository`, 98,44 % líneas (189/192) y 91,14 % ramas (72/79). Android completo: 17,33 %/20,75 %; backend JaCoCo: 91,64 %/72,68 %; agregado: 29,27 %/27,47 %.
-- Pendiente: validar el emulador compacto de Android Studio y ejecutar instrumentados, SMTP real, Docker clean build, APK `release` firmado con llave segura, backend HTTPS y evidencias académicas. El detalle está en [`docs/PENDIENTES.md`](docs/PENDIENTES.md).
+- Corrida del 15/12/2026: 82/82 Android JVM, 39/39 backend y 4/4 pruebas instrumentadas en `emulator-5554`; cero fallos, errores u omisiones. El APK debug se verificó con `apksigner` e instaló en el AVD.
+- ADB identificó el AVD existente `Pixel_5` como `emulator-5554 device`. El paquete `com.sebatrejo.resem/.MainActivity` se abrió en el mismo dispositivo; URL compilada: `http://10.0.2.2:8080/`.
+- Docker Desktop está activo; el backend reconstruido responde `UP` y mantiene `app2_resem-data:/data`. El usuario confirmó login y perfil alumno, inicio de sesión Encargado/Supervisor y visualmente aprobó los ajustes de texto en ADMIN/Encargado.
+- Las cuentas locales `encargado-demo@resem.local` y `supervisor-demo@resem.local` se verificaron después de recrear el servicio. El seed quedó desactivado; la contraseña común no se consigna aquí.
+- Cobertura regenerada el 15/12: `:androidLogicCoverage` cubre 19 clases Android `ViewModel`/`Repository`, con 98,44 % de líneas y 91,14 % de ramas. `:coverageSummary`: Android JVM 17,2 %/20,8 %, instrumentadas 7,4 %/4,6 %, backend JaCoCo 92,0 %/72,9 % y agregado Android JVM+backend 29,7 %/28,3 % (líneas/ramas); el agregado global queda bajo 80 %.
+- Confirmaciones manuales del usuario: Clima cargó y se recuperó al volver la conexión; funcionaron los temas claro/oscuro/sistema; Calendar abrió el editor desde una reserva aprobada; los textos revisados de ADMIN/Encargado se ven bien. No se archivaron capturas y no se probó Clima sin red.
+- Pendiente: HTTPS, nueva llave y APK `release` firmado/verificado/instalado; SMTP real, cancelación visual, sondeo con pantalla abierta y capturas permanentes. El detalle está en [`docs/PENDIENTES.md`](docs/PENDIENTES.md).
 - La pauta EFT DSY1105 2025 fue confirmada como aplicable; no se localizaron instrucciones adicionales específicas de P4/P5. La llave cuyo secreto se expuso no debe reutilizarse ni publicarse.
 - Los datos históricos de Firebase no se importan automáticamente.
 
-La ficha técnica vigente para pedir mejoras a ChatGPT es [`../../PROYECTO_DETALLE_TECNICO.md`](../../PROYECTO_DETALLE_TECNICO.md). La arquitectura, API, guía de demo y defensa están enlazadas desde [`README.md`](README.md); `ficha-tecnica-mejoras.md` documenta una etapa anterior con Firebase y no debe tomarse como arquitectura actual.
+La ficha final está en [`docs/FICHA_TECNICA_FINAL.md`](docs/FICHA_TECNICA_FINAL.md); la arquitectura, API canónica, guía de ejecución/emulador, permisos y defensa están enlazadas desde [`README.md`](README.md). `ficha-tecnica-mejoras.md` es un documento histórico Firebase/Firestore y no representa la arquitectura actual.

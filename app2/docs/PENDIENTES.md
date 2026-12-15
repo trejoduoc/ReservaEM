@@ -1,6 +1,29 @@
 # Pendientes y tareas verificables
 
-## Bloqueos y estado
+**Actualizado:** 15 de diciembre de 2026. La sección de estado vigente de abajo sustituye los estados anteriores que todavía aparecen en el registro histórico.
+
+## Estado vigente al 15/12/2026
+
+| Prioridad | Requisito | Estado | Acción de cierre / límite |
+|---|---|---|---|
+| P0 externo | APK `release` firmado | BLOQUEADO | Crear una llave nueva fuera del repo; configurar credenciales localmente; compilar, verificar con `apksigner` e instalar. No reutilizar la llave comprometida. |
+| P0 externo | Backend HTTPS de release | BLOQUEADO | Aún no existe endpoint HTTPS; obtener infraestructura externa y probarla desde release. No usar `10.0.2.2`, loopback ni exponer el Compose local. |
+| P1 | Recuperación de contraseña | IMPLEMENTADA; SMTP real pendiente | El token de un uso y su expiración están probados; configurar SMTP privado y verificar entrega/deep link. Los tests no acreditan entrega real. |
+| P1 | Roles | PARCIALMENTE VERIFICADOS | Backend cubierto por tests. El usuario confirmó login/perfil de alumno, Encargado y Supervisor y revisión de texto en ADMIN/Encargado; falta recorrido visual documentado de cada permiso y flujo ADMIN completo. |
+| P1 | Cobertura EFT | VERIFICADA EN SCOPE VIEWMODEL/REPOSITORY | Corrida 15/12: 19 clases, 98,44 % líneas y 91,14 % ramas. No es cobertura global. |
+| P1 | Cobertura agregada | INFORMADA; bajo 80 % | Android JVM 17,2 %/20,8 %, instrumentadas 7,4 %/4,6 %, backend 92,0 %/72,9 % y agregado 29,7 %/28,3 % (líneas/ramas); ver `REPORTE_PRUEBAS.md`. |
+| P1 | Docker y SQLite | VERIFICADO EN ESTE CONTENEDOR/VOLUMEN | Backend reconstruido, health `UP`, volumen `app2_resem-data:/data` montado y cuentas demo verificadas tras recreación. No prueba backup ni operación multiinstancia. |
+| P1 | Último cupo concurrente | VERIFICADO EN UNA JVM | Dos solicitudes no sobreasignan el último cupo con SQLite de archivo; no demuestra coordinación entre procesos o réplicas. |
+| P2 | Funciones visuales complementarias | PARCIALMENTE VERIFICADAS; EVIDENCIA PERMANENTE PENDIENTE | El usuario confirmó que Clima carga y se recupera al restablecer la conexión, que los temas claro/oscuro/sistema funcionan y que Calendar abre el editor desde una reserva aprobada. No hay capturas archivadas; no se probó el estado sin red ni el sondeo con pantalla abierta. La cancelación Android no se ejecutó: el código elimina físicamente la reserva y no conserva estado/historial `CANCELADA`; el usuario no autorizó borrar el registro de prueba y SQLite quedó intacta. |
+| P2 | Teléfono físico | FUERA DE VALIDACIÓN | Definir transporte de red seguro antes de configurar LAN. |
+| P2 | Pauta P4/P5 adicional | PENDIENTE DE CONFIRMACIÓN | La EFT DSY1105 2025 aplica según el usuario; no se encontraron pautas específicas adicionales de Parciales 4/5. |
+| P2 | Revisión/publicación GitHub | REVISIÓN LOCAL PARCIAL; PUBLICACIÓN PENDIENTE | `main` coincide con `origin/main`; `git diff --check` pasó y no hay archivos versionados con extensiones comunes de secretos/artefactos (`.env`, DB/SQLite, keystore, APK, P12/PFX o service-account JSON). El árbol conserva cuatro eliminaciones locales, cuatro modificaciones de `.idea` y `.idea/deviceManager.xml` sin seguimiento; no publicar el árbol completo. Requiere selección y autorización explícita antes de commit/push. |
+
+Verificaciones recientes: AVD `Pixel_5` (`emulator-5554 device`), URL debug `http://10.0.2.2:8080/`, login/perfil confirmados por el usuario, APK debug verificado e instalado, y corrida del 15/12 con 82/82 Android JVM, 39/39 backend y 4/4 instrumentadas. La tarea de cobertura instrumentada mostró una advertencia de timeout al consultar una propiedad del dispositivo, pero finalizó con código 0 y generó el informe. Las cuentas `encargado-demo@resem.local` y `supervisor-demo@resem.local` existen en el volumen local; el seed quedó desactivado y la contraseña no se publica.
+
+Comprobación adicional del 15/12: ADB muestra el AVD seleccionado como `device`; el `BuildConfig` debug generado usa `http://10.0.2.2:8080/`; el contenedor `app2-backend-1` está `running`, monta `app2_resem-data:/data` y health responde `UP`. `docker compose ps` no pudo interpolar `JWT_SECRET` en la consola del agente; no se imprimió ni se consultó su valor. La inspección directa del estado y del volumen fue satisfactoria.
+
+## Registro histórico previo al 15/12 (no vigente)
 
 | Prioridad | Requisito | Estado | Acción y evidencia de cierre |
 |---|---|---|---|

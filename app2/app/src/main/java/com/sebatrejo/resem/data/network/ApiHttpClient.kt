@@ -1,5 +1,7 @@
 package com.sebatrejo.resem.data.network
 
+import android.util.Log
+import com.sebatrejo.resem.BuildConfig
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -13,7 +15,14 @@ object ApiHttpClient {
                     }
                 }.build()
                 val response = chain.proceed(request)
-                if (response.code == 401 && request.header("Authorization")?.startsWith("Bearer ") == true) {
+                val isAuthenticatedRequest = request.header("Authorization")?.startsWith("Bearer ") == true
+                if (response.code == 401 && isAuthenticatedRequest) {
+                    if (BuildConfig.DEBUG && request.url.encodedPath.startsWith("/api/v1/")) {
+                        val endpoint = request.url.encodedPath
+                            .takeIf { it == "/api/v1/auth/me" }
+                            ?: "another authenticated endpoint"
+                        Log.w("ReSemAuth", "HTTP 401 from $endpoint; expiring local session.")
+                    }
                     SessionStore.expireSession()
                 }
                 response
